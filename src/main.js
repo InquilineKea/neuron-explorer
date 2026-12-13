@@ -1,7 +1,14 @@
 import * as THREE from 'three';
-import { W, V3, TAU, RNG, clamp, smooth, setGeos, finishInstances, locate, ellipsoid, segDist, matFor, add, soft, solid, group } from './world.js';
+import { W, V3, TAU, RNG, clamp, smooth, setGeos, finishInstances, updateLOD, locate, ellipsoid, segDist, matFor, add, soft, solid, group } from './world.js';
 import { INFO, CAT } from './data.js';
-import { PGEO, NM } from './proteins.js';
+import { PGEO, NM, loadStructures, STRUCT } from './proteins.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { N8AOPass } from 'n8ao';
+import { initAtlas, cardExtra, selectGene } from './atlas.js';
 import { buildOrganelles, finishMitos } from './organelles.js';
 import { buildMorphology, buildNeurites, buildTraffic, updateTraffic, MT_R } from './neuron.js';
 
@@ -12,16 +19,46 @@ $('qual').value = String([0.4, 0.7, 1].reduce((a, b) => Math.abs(b - W.Q) < Math
 
 // ---------------------------------------------------------------- renderer
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-const scene = W.scene = new THREE.Scene(); const BG = new THREE.Color(0x050816);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+const PR = Math.min(devicePixelRatio, 1.5); renderer.setPixelRatio(PR);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+const scene = W.scene = new THREE.Scene(); const BG = new THREE.Color(0x060a1a);
 scene.background = BG; scene.fog = new THREE.FogExp2(BG.getHex(), 0.006);
 const camera = new THREE.PerspectiveCamera(62, 1, 0.004, 900); camera.rotation.order = 'YXZ'; scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xbfd8ff, 0x1a1030, 1.5));
-const sun = new THREE.DirectionalLight(0xfff1e0, 1.4); sun.position.set(.5, 1, .7); scene.add(sun);
-const lamp = new THREE.PointLight(0xffffff, 1.6, 0, 0); camera.add(lamp);
-function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+// image-based lighting: a soft studio (cool sky, warm key, magenta kicker) baked to a PMREM environment
+{
+  const env = new THREE.Scene(), box = (c, i, p, s) => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i) })); m.position.set(...p); m.scale.set(...s); env.add(m); };
+  env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'varying vec3 v; void main(){ float h = v.y*0.5+0.5; vec3 c = mix(vec3(0.05,0.04,0.10), vec3(0.30,0.42,0.62), smoothstep(0.0,1.0,h)); gl_FragColor = vec4(c*1.3,1.0); }' })));
+  box(0xfff0dc, 9, [18, 26, 14], [16, 1, 16]); box(0x9ad0ff, 5, [-28, 6, -10], [1, 22, 22]); box(0xff8ad8, 3, [10, -8, -28], [18, 10, 1]); box(0x7dffd0, 2, [0, -30, 8], [20, 1, 20]);
+  const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, 0.03).texture; pm.dispose();
+}
+scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x221433, 0.55));
+const sun = new THREE.DirectionalLight(0xfff1e0, 1.9); sun.position.set(.5, 1, .7); scene.add(sun);
+const lamp = new THREE.PointLight(0xffffff, 0.9, 0, 0); camera.add(lamp);
+// post-processing: ambient occlusion (N8AO) -> bloom -> tone map -> FXAA + grade
+const composer = new EffectComposer(renderer);
+const aoPass = new N8AOPass(scene, camera, 2, 2); composer.addPass(aoPass);
+Object.assign(aoPass.configuration, { screenSpaceRadius: true, aoRadius: 26, distanceFalloff: 0.25, intensity: 3.2, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false, logarithmicDepthBuffer: true, color: new THREE.Color(0x05030c) });
+aoPass.setQualityMode('Medium');
+const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.32, 0.7, 0.92); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, resolution: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 } },
+  vertexShader: FXAAShader.vertexShader,
+  fragmentShader: FXAAShader.fragmentShader.replace('void main()', 'uniform float uTime;\nvoid main()').replace(/\}\s*$/, `
+    vec2 q = vUv - 0.5; float vg = smoothstep(0.95, 0.25, length(q * vec2(1.0, 0.82)));
+    vec3 c = gl_FragColor.rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(l), c, 1.12); c = c * (0.55 + 0.45 * vg);
+    c += (fract(sin(dot(vUv * resolution.xy * 0.01 + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
+    gl_FragColor = vec4(c, 1.0); }`),
+});
+composer.addPass(grade);
+if (url.get('ao') === '0') aoPass.configuration.intensity = 0; if (url.get('bloom') === '0') bloom.enabled = false; if (url.get('aodbg')) aoPass.setDisplayMode(url.get('aodbg'));
+let fxOn = url.get('fx') !== '0' && localStorage.getItem('neFX') !== '0';
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
+  grade.uniforms.resolution.value.set(1 / (w * PR), 1 / (h * PR)); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
 addEventListener('resize', resize); resize();
 
 // ---------------------------------------------------------------- build the cell
@@ -41,11 +78,11 @@ function buildCrowd() {
   const rng = RNG(99), mk = (ids, lvl, total) => {
     const wsum = ids.reduce((a, k) => a + (WEIGHT[k] || 1), 0);
     for (const id of ids) {
-      const n = Math.max(6, Math.round(total * (WEIGHT[id] || 1) / wsum)), mesh = new THREE.InstancedMesh(PGEO[INFO[id].g], matFor(id), n);
-      mesh.frustumCulled = false; mesh.boundingSphere = new THREE.Sphere(V3(), 1e4); mesh.userData.id = id; mesh.visible = false; scene.add(mesh);
+      const n = Math.max(6, Math.round(total * (WEIGHT[id] || 1) / wsum)), geo = PGEO[INFO[id].g], mesh = new THREE.InstancedMesh(geo, matFor(id), n), lo = geo.userData.lo ? new THREE.InstancedMesh(geo.userData.lo, matFor(id), n) : null;
+      for (const m of [mesh, lo]) if (m) { m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e4); m.userData.id = id; m.visible = false; scene.add(m); }
       const off = new Float32Array(n * 3), q = [], ph = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { off[i * 3] = rng() * BOX; off[i * 3 + 1] = rng() * BOX; off[i * 3 + 2] = rng() * BOX; q.push(rng.quat()); ph[i * 3] = rng() * TAU; ph[i * 3 + 1] = rng() * TAU; ph[i * 3 + 2] = .3 + rng(); }
-      crowd[lvl].push({ id, mesh, n, off, q, ph }); W.stats.molecules += n;
+      crowd[lvl].push({ id, mesh, lo, n, off, q, ph }); W.stats.molecules += n;
     }
   };
   mk(CYTO, 1, 2600 * W.Q); mk(NUCL, 2, 2200 * W.Q);
@@ -71,17 +108,18 @@ function keeper(loc) {
 function updateCrowd(loc, t) {
   const lvl = crowdOn ? loc.crowd : 0, c = camera.position, keep = lvl ? keeper(loc) : null;
   for (const L of [1, 2]) for (const k of crowd[L]) {
-    const on = L === lvl || (focus && focus.id === k.id); k.mesh.visible = on; if (!on) continue;
-    const { off, ph, q, n, mesh } = k;
-    for (let i = 0; i < n; i++) {
+    const on = L === lvl || (focus && focus.id === k.id); k.mesh.visible = on; if (k.lo) k.lo.visible = on; if (!on) continue;
+    const { off, ph, q, n, mesh, lo } = k; let nh = 0, nl = 0;
+    if (focus && focus.id === k.id) mesh.setMatrixAt(nh++, _m4.compose(focus.pos, q[0], _s.set(1, 1, 1)));
+    for (let i = 0; i < n && nh < n; i++) {
       const j = i * 3, w = ph[j + 2];
       _p.set(wrap(off[j] + .02 * Math.sin(t * w + ph[j]), c.x), wrap(off[j + 1] + .02 * Math.sin(t * w * 1.3 + ph[j + 1]), c.y), wrap(off[j + 2] + .02 * Math.cos(t * w * .8 + ph[j]), c.z));
       const d = _p.distanceTo(c), sc = L !== lvl ? 0 : clamp((BOX / 2 - d) / .12, 0, 1) * clamp((d - .07) / .08, 0, 1);
-      if (sc <= 0 || !keep(_p)) { mesh.setMatrixAt(i, _zero); continue; }
-      mesh.setMatrixAt(i, _m4.compose(_p, q[i], _s.set(sc, sc, sc)));
+      if (sc <= 0 || !keep(_p)) continue;
+      _m4.compose(_p, q[i], _s.set(sc, sc, sc));
+      if (lo && d > .3) lo.setMatrixAt(nl++, _m4); else mesh.setMatrixAt(nh++, _m4);
     }
-    if (focus && focus.id === k.id) mesh.setMatrixAt(0, _m4.compose(focus.pos, q[0], _s.set(1, 1, 1)));
-    mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = nh; mesh.instanceMatrix.needsUpdate = true; if (lo) { lo.count = nl; lo.instanceMatrix.needsUpdate = true; }
   }
   metab.visible = lvl > 0 || loc.key === 'cleft' || loc.key === 'mito';
   if (metab.visible) {
@@ -225,6 +263,7 @@ function showInfo(id, fly) {
   const i = INFO[id]; if (!i) return; selected = id;
   $('card').hidden = false; $('cardCat').textContent = i.c; $('cardName').textContent = i.n; $('cardDesc').textContent = i.d || '';
   $('cardFacts').innerHTML = ''; for (const f of i.f || []) { const li = document.createElement('li'); li.textContent = f; $('cardFacts').append(li); }
+  $('cardTx').innerHTML = cardExtra(id) + (STRUCT[i.g] ? `<div class="tx"><small>Shape: molecular surface computed from PDB ${STRUCT[i.g].pdb} (${STRUCT[i.g].atoms.toLocaleString()} atoms)</small></div>` : ''); $('atlas').hidden = true;
   $('cardGo').hidden = !(W.sites[id] || isCrowd(id)); if (fly) goTo(id);
   const m = matFor(id); if (m.emissive && !i.em) { m.emissive.set(0xffffff); m.emissiveIntensity = .5; setTimeout(() => { m.emissiveIntensity = 0; m.emissive.set(0); }, 900); }
 }
@@ -272,11 +311,16 @@ function tourGo(i) { const T = W.tour; tourI = (i + T.length) % T.length; const 
 function endTour(keepBox) { if (tourI < 0) return; if (!keepBox) { tourI = -1; $('tourbox').hidden = true; $('bTour').classList.remove('on'); } }
 $('bTour').onclick = () => tourI < 0 ? tourGo(0) : endTour(); $('tourNext').onclick = () => tourGo(tourI + 1); $('tourPrev').onclick = () => tourGo(tourI - 1); $('tourEnd').onclick = () => endTour();
 $('bFly').onclick = () => endRide(); $('bKin').onclick = () => startRide('kinesin'); $('bDyn').onclick = () => startRide('dynein');
+window.__cardRefresh = () => { if (selected && !$('card').hidden) $('cardTx').innerHTML = cardExtra(selected); };
+$('cardTx').onclick = (e) => { const g = e.target.closest('.gb'); if (g) selectGene(g.dataset.g); };
+$('bAtlas').onclick = () => { const a = $('atlas'); a.hidden = !a.hidden; if (!a.hidden) $('card').hidden = true; };
+$('tFx').checked = fxOn; $('tFx').onchange = (e) => { fxOn = e.target.checked; localStorage.setItem('neFX', fxOn ? '1' : '0'); };
 $('bHelp').onclick = () => { $('help').hidden = false; }; $('helpClose').onclick = () => { $('help').hidden = true; };
 $('tCrowd').onchange = (e) => { crowdOn = e.target.checked; };
 $('qual').onchange = (e) => { localStorage.setItem('neQ', e.target.value); url.set('q', e.target.value); location.search = url.toString(); };
 let apT = 2; $('bAP').onclick = () => { W.uAP.value = 0; apT = 6; };
 
+const FOGC = { ecs: 0x060a1a, oligo: 0x060a1a, soma: 0x0a2030, nucleus: 0x171233, nucleolus: 0x201038, mito: 0x2a170d, spine: 0x0b2030, bouton: 0x1c1a10, cleft: 0x0d1a14 }, _fogC = new THREE.Color();
 // ---------------------------------------------------------------- main loop
 let last = performance.now(), fpsA = 60, frame = 0, loc = { key: 'ecs', name: '', crowd: 0 }, fogD = .006;
 function tick(now) {
@@ -291,7 +335,10 @@ function tick(now) {
   apT -= dt; if (apT < 0) { apT = 5; W.uAP.value = 0; } if (W.uAP.value < W.axon.len + 8) W.uAP.value += dt * 42;
   bot.userData.tail.rotation.z = t * 14;
   const fd = loc.key === 'ecs' || loc.key === 'oligo' ? .0055 : loc.key === 'soma' || loc.key === 'nucleus' || loc.key === 'nucleolus' ? .03 : .045; fogD += (fd - fogD) * Math.min(1, dt * 2); scene.fog.density = fogD;
-  renderer.render(scene, camera);
+  _fogC.set(FOGC[loc.key] ?? (loc.crowd ? 0x0a1d2c : 0x060a1a)); BG.lerp(_fogC, Math.min(1, dt * 2.5)); scene.fog.color.copy(BG);
+  updateLOD(camera.position);
+  grade.uniforms.uTime.value = t % 10;
+  if (fxOn) composer.render(dt); else renderer.render(scene, camera);
   updateLabels();
   if (frame % 6 === 0) {
     $('where').textContent = mode === 'ride' ? `Riding ${ride.kind === 'kinesin' ? 'kinesin-1 → plus end' : 'dynein → minus end'} · ${loc.name}` : loc.name;
@@ -300,9 +347,12 @@ function tick(now) {
     if (hoverAt && !dragging) { const id = pick(hoverAt[0], hoverAt[1]), tip = $('tip'); tip.hidden = !id; if (id) { tip.textContent = INFO[id].n; tip.style.left = hoverAt[0] + 14 + 'px'; tip.style.top = hoverAt[1] + 14 + 'px'; } hoverAt = null; }
   }
 }
-function start() {
+async function start() {
+  await loadStructures();
+  const atlasReady = (tex) => initAtlas(scene, tex).then(() => { if (url.get('atlas')) $('atlas').hidden = false; if (url.get('gene')) selectGene(url.get('gene')); }).catch((e) => console.log('atlas failed ' + e.message));
   const t0 = performance.now();
   build(); buildCrowd(); buildSparks(); buildBot(); buildRider(); buildList(); buildLabels();
+  await atlasReady(dotTex());
   W.tour.sort((a, b) => (ORDER.indexOf(a.name) + 99) % 99 - (ORDER.indexOf(b.name) + 99) % 99);
   console.log('built', JSON.stringify(W.stats), JSON.stringify(renderer.info.memory), 'spines', W.spines.length, 'boutons', W.boutons.length, 'mitos', W.mitos.length, 'tour', W.tour.length, 'missing', Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k)).join(','));
   camera.position.set(20, 12, 38); camera.lookAt(4, 3, 0); setLook(camera.quaternion); syncSpeed();
@@ -314,7 +364,8 @@ function start() {
   W.sites.mito_inner ||= W.sites.cristae; W.sites.metabolites ||= { pos: V3(6.2, -5.2, 5.6), look: W.nuc.c.clone() };
   window.NE = { W, camera, goTo, showInfo, startRide, ride, INFO, renderer, missing: () => Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k)) };
   document.title = 'Neuron Explorer'; window.__ready = true;
+  camera.updateMatrixWorld(); updateLOD(camera.position, 1e9); loc = locate(camera.position); BG.set(FOGC[loc.key] ?? (loc.crowd ? 0x0a1d2c : 0x060a1a)); frame = 5;
   requestAnimationFrame(tick);
 }
 window.addEventListener('error', (e) => { $('loadmsg').textContent = 'Error: ' + e.message; });
-setTimeout(() => { try { start(); } catch (e) { console.log('STACK ' + e.stack.replace(/\n/g, ' | ')); $('loadmsg').textContent = 'Error: ' + e.message + ' ' + (e.stack || '').split('\n')[1]; } }, 60);
+setTimeout(() => { start().catch((e) => { console.log('STACK ' + e.stack.replace(/\n/g, ' | ')); $('loadmsg').textContent = 'Error: ' + e.message + ' ' + (e.stack || '').split('\n')[1]; }); }, 60);

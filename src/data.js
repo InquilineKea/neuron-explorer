@@ -164,8 +164,8 @@ export const INFO = {
   vdac: { n: 'VDAC porin', c: MI, g: 'vdac', col: 0xffc9a3, d: 'β-barrel pore — the most abundant protein of the outer membrane, letting ATP, ADP and metabolites through.' },
   tom: { n: 'TOM complex', c: MI, g: 'tom', col: 0xff9966, d: 'Translocase of the outer membrane: the entry gate for nearly all ~1,100 mitochondrial proteins made in the cytosol.' },
   mtdna: { n: 'mtDNA nucleoid', c: MI, g: 'mtdna', d: 'A 16.6 kb circular genome compacted by TFAM. Encodes 13 respiratory-chain proteins, 22 tRNAs and 2 rRNAs.' },
-  mitoribosome: { n: 'Mitoribosome', c: MI, g: 'ribosome', col: 0xffd6a5, d: 'The mitochondrion\'s own protein-rich ribosome, translating the 13 mtDNA-encoded proteins directly into the inner membrane.' },
-  hsp60: { n: 'Hsp60 chaperonin', c: MI, g: 'tric', col: 0xffadad, d: 'Double-ring folding cage of the matrix (cousin of bacterial GroEL).' },
+  mitoribosome: { n: 'Mitoribosome', c: MI, g: 'mitoribosome', col: 0xffd6a5, d: 'The mitochondrion\'s own protein-rich ribosome, translating the 13 mtDNA-encoded proteins directly into the inner membrane.' },
+  hsp60: { n: 'Hsp60 chaperonin', c: MI, g: 'hsp60', col: 0xffadad, d: 'Double-ring folding cage of the matrix (cousin of bacterial GroEL).' },
   pdh: { n: 'Pyruvate dehydrogenase complex', c: MI, g: 'pdh', col: 0xfdffb6, d: 'A giant icosahedral enzyme factory converting pyruvate to acetyl-CoA — the gateway from glycolysis into the citric acid cycle.', f: ['~9.5 MDa, ~45 nm — bigger than a ribosome'] },
   // ---------------- axon & myelin ----------------
   ais: { n: 'Axon initial segment', c: AX, d: 'The spike trigger zone. An ankyrin-G/βIV-spectrin scaffold packs Na⁺ channels here at ~50× somatic density, so action potentials start here. It also acts as a filter that keeps dendritic proteins out of the axon.', f: ['~20–60 µm long in vivo (compressed here)'] },

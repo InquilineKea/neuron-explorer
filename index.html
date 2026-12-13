@@ -5,7 +5,10 @@
 <title>Neuron Explorer — inside a living nerve cell</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/",
+    "three/examples/jsm/": "./vendor/addons/",
+    "postprocessing": "./vendor/pp-stub.js",
+    "n8ao": "./vendor/N8AO.js" } }</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -24,12 +27,14 @@
   <div id="list"></div>
 </aside>
 
+<aside id="atlas" hidden></aside>
 <aside id="card" hidden>
   <button id="cardClose" title="Close">×</button>
   <div id="cardCat"></div>
   <h2 id="cardName"></h2>
   <p id="cardDesc"></p>
   <ul id="cardFacts"></ul>
+  <div id="cardTx"></div>
   <button id="cardGo">Fly there</button>
 </aside>
 
@@ -44,11 +49,13 @@
   <button id="bFly" class="on" title="Free-flying microbot">Microbot</button>
   <button id="bKin" title="Walk to the axon terminal on a microtubule">Ride kinesin →</button>
   <button id="bDyn" title="Walk back to the soma">← Ride dynein</button>
-  <button id="bTour">Guided tour</button>
+  <button id="bTour">Tour</button>
+  <button id="bAtlas" title="Spatial transcriptomics: MERFISH cell atlas and soma-vs-neurite mRNA">Transcriptome</button>
   <button id="bAP" title="Fire an action potential down the axon">Fire spike</button>
   <label>Speed <input id="speed" type="range" min="0" max="1" step="0.001" value="0.5"><span id="speedv"></span></label>
   <label><input id="tLabels" type="checkbox" checked> Labels</label>
-  <label><input id="tCrowd" type="checkbox" checked> Crowding</label>
+  <label><input id="tCrowd" type="checkbox" checked> Crowd</label>
+  <label title="Ambient occlusion, bloom, anti-aliasing"><input id="tFx" type="checkbox" checked> Effects</label>
   <label>Detail <select id="qual"><option value="0.4">Low</option><option value="0.7">Medium</option><option value="1">High</option></select></label>
   <button id="bHelp">?</button>
   <span id="fps"></span>

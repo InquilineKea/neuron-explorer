@@ -163,3 +163,58 @@ const dynBody = [C([-6, 19, -4], [0, 33, -8], .8, .8), C([6, 19, -4], [0, 33, -8
 G.dyn_leg = mk(...dynLeg(0)); G.dyn_body = mk(...dynBody);
 G.dynein = mk(...dynBody, ...dynLeg(-6), ...dynLeg(6));
 for (const k in G) if (!G[k].boundingSphere) G[k].computeBoundingSphere();
+
+// ---------------------------------------------------------------- real structures
+// assets/proteins.bin holds molecular surfaces computed from PDB / OPM coordinates (tools/build_proteins.py).
+// Each replaces the procedural placeholder of the same key, re-oriented to match the placeholder's frame.
+export const STRUCT = {};
+function eig3(m) { // Jacobi eigen-decomposition of a symmetric 3x3 (row-major array of 9)
+  const a = [[m[0], m[1], m[2]], [m[1], m[4], m[5]], [m[2], m[5], m[8]]], v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let it = 0; it < 24; it++) for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+    if (Math.abs(a[p][q]) < 1e-14) continue;
+    const th = (a[q][q] - a[p][p]) / (2 * a[p][q]), t = Math.sign(th || 1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+    for (let k = 0; k < 3; k++) { const x = a[k][p], y = a[k][q]; a[k][p] = c * x - s * y; a[k][q] = s * x + c * y; }
+    for (let k = 0; k < 3; k++) { const x = a[p][k], y = a[q][k]; a[p][k] = c * x - s * y; a[q][k] = s * x + c * y; }
+    for (let k = 0; k < 3; k++) { const x = v[k][p], y = v[k][q]; v[k][p] = c * x - s * y; v[k][q] = s * x + c * y; }
+  }
+  return [0, 1, 2].map(i => ({ w: a[i][i], v: V3(v[0][i], v[1][i], v[2][i]) })).sort((x, y) => y.w - x.w);
+}
+function frame(g) {
+  const p = g.attributes.position, n = p.count, c = V3(), m = new Array(9).fill(0), d = V3();
+  for (let i = 0; i < n; i++) c.add(d.fromBufferAttribute(p, i)); c.multiplyScalar(1 / n);
+  for (let i = 0; i < n; i++) { d.fromBufferAttribute(p, i).sub(c); m[0] += d.x * d.x; m[1] += d.x * d.y; m[2] += d.x * d.z; m[4] += d.y * d.y; m[5] += d.y * d.z; m[8] += d.z * d.z; }
+  const e = eig3(m.map(x => x / n)); g.computeBoundingBox();
+  return { c, e, box: g.boundingBox };
+}
+function decode(buf, base, m) {
+  const nv = m.nv, q = new Uint16Array(buf, base + m.off, nv * 3), nb = new Int8Array(buf, base + m.off + nv * 6, nv * 3), cb = new Uint8Array(buf, base + m.off + nv * 9, nv * 3);
+  const ib = new Uint16Array(buf.slice(base + m.off + nv * 12, base + m.off + nv * 12 + m.nt * 6));
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
+  for (let i = 0; i < nv * 3; i++) { const k = i % 3; pos[i] = (m.min[k] + q[i] / 65535 * (m.max[k] - m.min[k])) * NM; nor[i] = nb[i] / 127; col[i] = cb[i] / 255; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setIndex(new THREE.BufferAttribute(ib, 1));
+  return g;
+}
+export async function loadStructures(url = './assets/proteins.bin') {
+  const buf = await (await fetch(url)).arrayBuffer(), hl = new DataView(buf).getUint32(0, true);
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), base = 4 + hl;
+  for (const key in head) {
+    const h = head[key], hi = decode(buf, base, h.hi), lo = decode(buf, base, h.lo), old = G[key], M = new THREE.Matrix4();
+    if (old) {
+      const fo = frame(old);
+      if (h.mem) { // OPM frame: flip only if the placeholder's bulk sits on the other side of the bilayer
+        const fn = frame(hi), ext = fo.box.max.y - fo.box.min.y;
+        if (Math.abs(fo.c.y) > 0.08 * ext && Math.sign(fo.c.y) !== Math.sign(fn.c.y)) M.makeRotationX(Math.PI);
+      } else {
+        const [a, b] = fo.e, x = a.v.clone().normalize(), y = b.v.clone().addScaledVector(x, -b.v.dot(x)).normalize(), z = x.clone().cross(y);
+        M.makeBasis(x, y, z).setPosition(fo.c);
+      }
+    }
+    for (const g of [hi, lo]) { g.applyMatrix4(M); g.computeBoundingSphere(); g.computeBoundingBox(); }
+    hi.userData.lo = lo; G[key] = hi; STRUCT[key] = { pdb: h.pdb, atoms: h.atoms, chains: h.chains, src: h.src };
+  }
+  // whole kinesin = procedural stalk + two real motor domains
+  const withHeads = (head) => { const a = head.clone(), b = head.clone(); a.translate(0, 0, -4 * NM); b.translate(0, 0, 4 * NM); const g = merge([G.kin_body.clone(), a, b]); g.computeBoundingSphere(); return g; };
+  const kl = withHeads(G.kin_head.userData.lo); G.kinesin = withHeads(G.kin_head); G.kinesin.userData.lo = kl;
+}

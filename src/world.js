@@ -125,17 +125,17 @@ export function tour(name, pos, look, blurb) { W.tour.push({ name, pos: pos.clon
 
 // ---------- materials ----------
 export function solid(color, o = {}) {
-  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0.02, vertexColors: false }, o));
+  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, vertexColors: false }, o));
 }
 export function soft(color, opacity, o = {}) {
-  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.5, metalness: 0, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o));
+  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.5, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o));
 }
 /* Lipid-bilayer material: translucent with fresnel rim, close-up lipid grain,
    and per-pixel CSG ("sub" cones are cut out; "ell" cuts everything inside the soma ellipsoid) so that
    soma, neurites and spines join into one continuous membrane. */
 export function membraneMat(color, o = {}) {
   const sub = o.sub || [], n = sub.length;
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0, transparent: true, opacity: o.opacity ?? 0.3, side: THREE.DoubleSide, depthWrite: false, vertexColors: !!o.vertexColors });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity: o.opacity ?? 0.3, side: THREE.DoubleSide, depthWrite: false, vertexColors: !!o.vertexColors });
   m.onBeforeCompile = (sh) => {
     if (n) { sh.uniforms.uSA = { value: sub.map(s => new THREE.Vector4(s.a.x, s.a.y, s.a.z, s.ra)) }; sh.uniforms.uSB = { value: sub.map(s => new THREE.Vector4(s.b.x, s.b.y, s.b.z, s.rb)) }; }
     if (o.ell) { sh.uniforms.uEC = { value: o.ell.c }; sh.uniforms.uER = { value: o.ell.r }; }
@@ -182,23 +182,97 @@ export function put(id, p, q, s = 1, geoKey) {
   }
 }
 const mats = new Map();
+/* Molecule material: PBR + image-based light, plus a soft view-dependent rim and a cavity-darkening term
+   (vertex colours carry baked ambient occlusion and per-chain tints for the PDB-derived surfaces). */
+export const uRim = { value: 0.55 };
+export function molecular(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRim = uRim;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLoc; varying mat3 vL2V;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vLoc = position;
+        #ifdef USE_INSTANCING
+          vL2V = normalMatrix * mat3(instanceMatrix);
+        #else
+          vL2V = normalMatrix;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uRim; varying vec3 vLoc; varying mat3 vL2V;
+      vec3 h33(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }`)
+      // atom-scale relief: each fragment leans towards the nearest of a jittered lattice of ~0.45 nm "atoms"
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float atomK = 0.0, atomD = 0.0;
+        {
+          vec3 P = vLoc / ${(0.00135).toFixed(5)}; float fw = length(fwidth(P)); atomK = clamp(1.2 - fw * 1.6, 0.0, 1.0);
+          if (atomK > 0.0) {
+            vec3 b = floor(P - 0.5), best = vec3(0.0); float bd = 9.0;
+            for (int i = 0; i < 8; i++) { vec3 o = vec3(float(i & 1), float((i >> 1) & 1), float((i >> 2) & 1)); vec3 c = b + o + 0.5 + (h33(b + o) - 0.5) * 0.7; vec3 d = P - c; float l = dot(d, d); if (l < bd) { bd = l; best = d; } }
+            atomD = sqrt(bd); vec3 nb = normalize(vL2V * best);
+            if (dot(nb, normal) < 0.0) nb = reflect(nb, normal);
+            normal = normalize(mix(normal, nb, 0.42 * atomK));
+          }
+        }`)
+      .replace('#include <opaque_fragment>', `
+        float ndv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+        float rim = pow(1.0 - ndv, 3.0);
+        outgoingLight *= 1.0 - atomK * 0.38 * smoothstep(0.35, 0.8, atomD);
+        outgoingLight += diffuseColor.rgb * rim * uRim * 1.2 + vec3(0.55, 0.75, 1.0) * rim * rim * uRim * 0.25;
+        outgoingLight *= mix(0.7, 1.0, smoothstep(0.0, 0.55, ndv));
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'mol';
+  return m;
+}
 export function matFor(id) {
   if (mats.has(id)) return mats.get(id);
   const i = INFO[id], op = i.op ?? 1;
-  const m = new THREE.MeshStandardMaterial({ color: i.col ?? 0xffffff, vertexColors: true, roughness: i.rough ?? 0.55, metalness: 0.03, transparent: op < 1, opacity: op, depthWrite: op >= 0.8, side: op < 1 ? THREE.DoubleSide : THREE.FrontSide });
+  const m = new THREE.MeshStandardMaterial({ color: i.col ?? 0xffffff, vertexColors: true, roughness: i.rough ?? 0.62, metalness: 0.0, envMapIntensity: op < 1 ? 0.15 : 0.8, transparent: op < 1, opacity: op, depthWrite: op >= 0.8, side: op < 1 ? THREE.DoubleSide : THREE.FrontSide });
   if (i.em) { m.emissive = new THREE.Color(i.col); m.emissiveIntensity = i.em; }
+  if (op >= 1) molecular(m);
   mats.set(id, m); return m;
 }
+/* Instances of PDB-derived molecules get two levels of detail: the full surface close to the camera,
+   a ~200-triangle version further out, and nothing once they are smaller than a pixel. */
+const BIG = new THREE.Sphere(V3(), 1e5);
 export function finishInstances() {
   const M = new THREE.Matrix4(), P = V3(), Qq = new THREE.Quaternion(), S = V3();
+  W.lods = W.lods || [];
   for (const c of cols.values()) {
-    const n = c.a.length / 10, mesh = new THREE.InstancedMesh(PGEO[c.gk], matFor(c.id), n), a = c.a;
-    for (let i = 0; i < n; i++) { const o = i * 10; P.set(a[o], a[o + 1], a[o + 2]); Qq.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]); S.set(a[o + 7], a[o + 8], a[o + 9]); mesh.setMatrixAt(i, M.compose(P, Qq, S)); }
-    mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); mesh.frustumCulled = false;
-    add(mesh, c.id); W.stats.molecules += n;
+    const n = c.a.length / 10, a = c.a, geo = PGEO[c.gk], lo = geo.userData.lo;
+    if (lo) {
+      const mat = new Float32Array(n * 16), pos = new Float32Array(n * 3); let sc = 0;
+      for (let i = 0; i < n; i++) { const o = i * 10; P.set(a[o], a[o + 1], a[o + 2]); Qq.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]); S.set(a[o + 7], a[o + 8], a[o + 9]); M.compose(P, Qq, S).toArray(mat, i * 16); pos.set([a[o], a[o + 1], a[o + 2]], i * 3); sc = Math.max(sc, a[o + 7]); }
+      const capHi = Math.min(n, 500), mh = new THREE.InstancedMesh(geo, matFor(c.id), capHi), ml = new THREE.InstancedMesh(lo, matFor(c.id), n);
+      for (const m of [mh, ml]) { m.count = 0; m.frustumCulled = false; m.boundingSphere = BIG; add(m, c.id); }
+      W.lods.push({ hi: mh, lo: ml, mat, pos, n, capHi, r: geo.boundingSphere.radius * sc });
+    } else {
+      const mesh = new THREE.InstancedMesh(geo, matFor(c.id), n);
+      for (let i = 0; i < n; i++) { const o = i * 10; P.set(a[o], a[o + 1], a[o + 2]); Qq.set(a[o + 3], a[o + 4], a[o + 5], a[o + 6]); S.set(a[o + 7], a[o + 8], a[o + 9]); mesh.setMatrixAt(i, M.compose(P, Qq, S)); }
+      mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); mesh.frustumCulled = false;
+      add(mesh, c.id);
+    }
+    W.stats.molecules += n;
   }
   W.stats.kinds = new Set([...cols.values()].map(c => c.id)).size;
   cols.clear();
+}
+let lodCur = 0;
+export function updateLOD(cam, budget = 30000) {
+  const L = W.lods; if (!L || !L.length) return;
+  let done = 0, guard = 0; const cx = cam.x, cy = cam.y, cz = cam.z;
+  while (done < budget && guard++ < L.length) {
+    const e = L[lodCur]; lodCur = (lodCur + 1) % L.length; done += e.n + 200;
+    const dHi = e.r * 24, dHi2 = dHi * dHi, dCull = e.r * 1500, dC2 = dCull * dCull, ah = e.hi.instanceMatrix.array, al = e.lo.instanceMatrix.array, { mat, pos, n, capHi } = e;
+    let nh = 0, nl = 0;
+    for (let i = 0; i < n; i++) {
+      const j = i * 3, dx = pos[j] - cx, dy = pos[j + 1] - cy, dz = pos[j + 2] - cz, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > dC2) continue;
+      const src = i * 16;
+      if (d2 < dHi2 && nh < capHi) { const o = nh++ * 16; for (let k = 0; k < 16; k++) ah[o + k] = mat[src + k]; }
+      else { const o = nl++ * 16; for (let k = 0; k < 16; k++) al[o + k] = mat[src + k]; }
+    }
+    e.hi.count = nh; e.lo.count = nl; e.hi.instanceMatrix.needsUpdate = true; e.lo.instanceMatrix.needsUpdate = true;
+  }
 }
 
 // ---------- geometry helpers ----------

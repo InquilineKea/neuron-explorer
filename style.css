@@ -32,3 +32,18 @@ button:hover{background:#1f3a7c}button.on{background:#2f6df0;border-color:#7fb2f
 @keyframes ld{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
 #tip{position:fixed;padding:3px 8px;border-radius:6px;background:rgba(0,0,0,.8);border:1px solid #456;color:#fff;font-size:12px;pointer-events:none;z-index:5}
 @media(max-width:820px){#left{width:200px}#card{width:250px}}
+
+#atlas{right:10px;top:10px;width:350px;max-height:calc(100% - 78px);overflow:auto;padding:14px 16px;z-index:3}
+#atlas h2{margin:2px 0 8px;font-size:18px;color:#fff}#atlas h3{margin:12px 0 4px;font-size:12px;color:#8fc0ff}#atlas h3 small{font-weight:400;color:#55709f;margin-left:6px}
+.cat{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#7fb2ff}
+#atlasClose{position:absolute;right:8px;top:6px;background:none;border:0;color:#9ab;font-size:20px;cursor:pointer}
+#atType{width:100%;padding:6px;border-radius:7px;border:1px solid #2b4378;background:#0a1330;color:#fff;margin-bottom:8px}
+#atMap{width:100%;border-radius:8px;border:1px solid #1d2c55;display:block}
+.src{font-size:10.5px;color:#7f93bd;margin:5px 0}
+.gb{display:grid;grid-template-columns:78px 1fr auto;gap:8px;align-items:center;padding:2px 4px;border-radius:5px;cursor:pointer;font-size:12px;color:#d3def7}
+.gb:hover{background:#17306a}.gb.sel{background:#3a2f0a;outline:1px solid #ffe066}
+.gb i{height:7px;background:#111c3a;border-radius:4px;overflow:hidden}.gb i b{display:block;height:100%;border-radius:4px}.gb em{font-style:normal;font-size:10.5px;color:#8ea4d0;white-space:nowrap}
+#atLegend{display:flex;flex-wrap:wrap;gap:3px 4px;margin:8px 0}#atLegend .gb{display:inline-flex;gap:5px;font-size:11px;padding:1px 6px}#atLegend .gb b{width:8px;height:8px;border-radius:50%}
+.tg{display:block;margin-top:6px;color:#c9d6f2}
+#cardTx{margin:0 0 10px;padding-top:8px;border-top:1px solid rgba(110,160,255,.2)}#cardTx:empty{display:none}
+.tx{color:#d3def7;margin:4px 0;font-size:12px}.tx small{color:#7f93bd}.gb.lnk{display:inline;color:#ffe066;text-transform:none;letter-spacing:0;font-size:12px;text-decoration:underline}
