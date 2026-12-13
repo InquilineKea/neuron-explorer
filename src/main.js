@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { W, V3, TAU, RNG, clamp, smooth, setGeos, finishInstances, updateLOD, locate, ellipsoid, segDist, matFor, add, soft, solid, group } from './world.js';
-import { INFO, CAT } from './data.js';
+import { INFO, CAT, CELLS } from './data.js';
 import { PGEO, NM, loadStructures, STRUCT } from './proteins.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -11,6 +11,7 @@ import { N8AOPass } from 'n8ao';
 import { RHEO, rheoFor, rheoCard, rheoPanel } from './rheology.js';
 import { buildExtras, updateExtras } from './extras.js';
 import { buildMore } from './dopamine.js';
+import { initProteome, protCard } from './proteome.js';
 import { steps, gauss, tumble, buildMRNA, updateMRNA, setGenes, chainOf } from './brownian.js';
 import { buildSpike, updateSpike, fire, setAuto } from './spike.js';
 import { initAtlas, cardExtra, selectGene, showGhost, randomGene } from './atlas.js';
@@ -99,7 +100,7 @@ function dotTex() { const c = document.createElement('canvas'); c.width = c.heig
 // ---------------------------------------------------------------- crowd: molecules that fill the space around you
 const CYTO = Object.keys(INFO).filter(k => (INFO[k].c === CAT.CY || INFO[k].c === CAT.SG || ['th', 'aadc', 'aldh1a1'].includes(k)) && INFO[k].g);
 const NUCL = ['nucleosome', 'pol2', 'spliceosome', 'importin', 'hnrnp', 'tf', 'cohesin', 'topo2', 'preribosome', 'mrnp'];
-const WEIGHT = { th: 2.4, aadc: 1.6, aldh1a1: 1.4, pka: .8, calcineurin: 1, gprotein: .8, sod1: 1.2, dj1: 1, lrrk2: .3, p97: .5, gs: .2, gad: .2, ache: .2, apoe: .3, bdnf: .2, catalase: .3, pink1: .3, parkin: .4, gba: .3, cathepsin_d: .3, tdp43: .4, synuclein: W.DA ? 2.2 : 1, actin_g: 3, tubulin: 3, gapdh: 2, calmodulin: 2, ubiquitin: 2, ribosome: 1.6, enolase: 1.5, hsc70: 1.5, hsp90: 1.5, cofilin: 1.5, profilin: 1.5, trna: 2, nucleosome: 7, hnrnp: 2.5, tf: 2, proteasome: .7, tric: .7, ferritin: .5, clathrin: .6, spliceosome: .7, preribosome: .7, mrnp: .8 };
+const WEIGHT = { tmsb4: 3, crmp2: 2, stathmin: 1.2, prdx: .8, mdh: 1, pgam: 1, eef2: .8, arf1: 1, pebp1: 1, calbindin: 3, pvalb: 3, darpp32: 2.5, chat: 1.5, th: 2.4, aadc: 1.6, aldh1a1: 1.4, pka: .8, calcineurin: 1, gprotein: .8, sod1: 1.2, dj1: 1, lrrk2: .3, p97: .5, gs: .2, gad: .2, ache: .2, apoe: .3, bdnf: .2, catalase: .3, pink1: .3, parkin: .4, gba: .3, cathepsin_d: .3, tdp43: .4, synuclein: W.DA ? 2.2 : 1, actin_g: 3, tubulin: 3, gapdh: 2, calmodulin: 2, ubiquitin: 2, ribosome: 1.6, enolase: 1.5, hsc70: 1.5, hsp90: 1.5, cofilin: 1.5, profilin: 1.5, trna: 2, nucleosome: 7, hnrnp: 2.5, tf: 2, proteasome: .7, tric: .7, ferritin: .5, clathrin: .6, spliceosome: .7, preribosome: .7, mrnp: .8 };
 const BOX = 1.3, crowd = { 1: [], 2: [] }; let crowdOn = true, focus = null, metab;
 function buildCrowd() {
   const rng = RNG(99), mk = (ids, lvl, total) => {
@@ -294,7 +295,7 @@ function showInfo(id, fly) {
   const i = INFO[id]; if (!i) return; selected = id;
   $('card').hidden = false; $('cardCat').textContent = i.c; $('cardName').textContent = i.n; $('cardDesc').textContent = i.d || '';
   $('cardFacts').innerHTML = ''; for (const f of i.f || []) { const li = document.createElement('li'); li.textContent = f; $('cardFacts').append(li); }
-  $('cardTx').innerHTML = cardExtra(id) + (i.g && PGEO[i.g] && !['sph', 'blob', 'ring', 'rbc'].includes(i.g) ? rheoCard(PGEO[i.g].boundingSphere.radius / NM * .7, i.c, rh) : '') + (STRUCT[i.g] ? `<div class="tx"><small>Shape: molecular surface computed from PDB ${STRUCT[i.g].pdb} (${STRUCT[i.g].atoms.toLocaleString()} atoms)</small></div>` : ''); $('atlas').hidden = true;
+  $('cardTx').innerHTML = cardExtra(id) + protCard(id) + (i.g && PGEO[i.g] && !['sph', 'blob', 'ring', 'rbc'].includes(i.g) ? rheoCard(PGEO[i.g].boundingSphere.radius / NM * .7, i.c, rh) : '') + (STRUCT[i.g] ? `<div class="tx"><small>Shape: molecular surface computed from PDB ${STRUCT[i.g].pdb} (${STRUCT[i.g].atoms.toLocaleString()} atoms)</small></div>` : ''); $('atlas').hidden = true;
   $('cardGo').hidden = !(W.sites[id] || isCrowd(id)); if (fly) goTo(id);
   const m = matFor(id); if (m.emissive && !i.em) { m.emissive.set(0xffffff); m.emissiveIntensity = .5; setTimeout(() => { m.emissiveIntensity = 0; m.emissive.set(0); }, 900); }
 }
@@ -345,7 +346,8 @@ $('bTour').onclick = () => tourI < 0 ? tourGo(0) : endTour(); $('tourNext').oncl
 $('bFly').onclick = () => endRide(); $('bKin').onclick = () => startRide('kinesin'); $('bDyn').onclick = () => startRide('dynein');
 window.__cardRefresh = () => { if (selected && !$('card').hidden) $('cardTx').innerHTML = cardExtra(selected); };
 $('cardTx').onclick = (e) => { const g = e.target.closest('.gb'); if (g) selectGene(g.dataset.g); };
-$('bAtlas').onclick = () => { const a = $('atlas'); a.hidden = !a.hidden; if (!a.hidden) $('card').hidden = true; };
+$('bAtlas').onclick = () => { const a = $('atlas'); a.hidden = !a.hidden; if (!a.hidden) { $('card').hidden = true; $('prot').hidden = true; } };
+$('bProt').onclick = () => { const a = $('prot'); a.hidden = !a.hidden; if (!a.hidden) { $('card').hidden = true; $('atlas').hidden = true; } };
 $('tXray').checked = W.XRAY; $('tXray').onchange = (e) => { localStorage.setItem('neXray', e.target.checked ? '1' : '0'); url.delete('xray'); location.search = url.toString(); };
 $('tFx').checked = fxOn; $('tFx').onchange = (e) => { fxOn = e.target.checked; localStorage.setItem('neFX', fxOn ? '1' : '0'); };
 $('bRheo').onclick = () => { const r = $('rheo'); r.hidden = !r.hidden; rheoKey = ''; localStorage.setItem('neRheo', r.hidden ? '0' : '1'); $('bRheo').classList.toggle('on', !r.hidden); };
@@ -353,7 +355,7 @@ $('rheo').hidden = localStorage.getItem('neRheo') !== '1'; $('bRheo').classList.
 $('tDrag').checked = dragOn; $('tDrag').onchange = (e) => { dragOn = e.target.checked; localStorage.setItem('neDrag', dragOn ? '1' : '0'); };
 $('bHelp').onclick = () => { $('help').hidden = false; }; $('helpClose').onclick = () => { $('help').hidden = true; };
 $('tCrowd').onchange = (e) => { crowdOn = e.target.checked; };
-$('cell').value = W.DA ? 'da' : 'pyr'; $('cell').onchange = (e) => { localStorage.setItem('neCell', e.target.value); url.set('cell', e.target.value); url.delete('site'); url.delete('tour'); location.search = url.toString(); };
+$('cell').innerHTML = Object.entries(CELLS).map(([k, c]) => `<option value="${k}">${c.n}</option>`).join(''); $('cell').value = W.CELL; $('cell').title = W.CT.note || $('cell').title; $('cell').onchange = (e) => { localStorage.setItem('neCell', e.target.value); url.set('cell', e.target.value); url.delete('site'); url.delete('tour'); location.search = url.toString(); };
 $('qual').onchange = (e) => { localStorage.setItem('neQ', e.target.value); url.set('q', e.target.value); location.search = url.toString(); };
 $('bAP').onclick = () => fire();
 $('bScope').onclick = () => { const r = $('spike'); r.hidden = !r.hidden; localStorage.setItem('neScope', r.hidden ? '0' : '1'); $('bScope').classList.toggle('on', !r.hidden); };
@@ -390,6 +392,7 @@ function tick(now) {
 }
 async function start() {
   await loadStructures();
+  initProteome((id, fly) => { $('prot').hidden = true; showInfo(id, fly); }).then(() => { if (url.get('prot')) $('prot').hidden = false; }).catch((e) => console.log('proteome failed', e.message));
   const atlasReady = (tex) => initAtlas(scene, tex, flyTo).then(() => { if (url.get('atlas')) { $('atlas').hidden = false; if (url.get('atlas') === 'mm') document.querySelector('#atTabs [data-t=mm]').click(); } if (url.get('ghost')) showGhost(); if (url.get('gene')) selectGene(url.get('gene')); }).catch((e) => console.log('atlas failed ' + e.message));
   const t0 = performance.now();
   build(); buildCrowd(); buildSparks(); buildSpike(scene, W.Q || 1); buildBot(); buildRider(); buildList(); buildLabels();
@@ -398,11 +401,13 @@ async function start() {
   console.log('built', JSON.stringify(W.stats), JSON.stringify(renderer.info.memory), 'spines', W.spines.length, 'boutons', W.boutons.length, 'mitos', W.mitos.length, 'tour', W.tour.length, 'missing', Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k) && !['mito_inner', 'metabolites'].includes(k)).join(','));
   camera.position.set(20, 12, 38); camera.lookAt(4, 3, 0); setLook(camera.quaternion); syncSpeed();
   $('loading').hidden = true;
+  if (url.get('view')) { $('help').hidden = true; const v = url.get('view').split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3] || 0, v[4] || 0, v[5] || 0); setLook(camera.quaternion); }
+  if (url.get('prot') || url.get('atlas')) $('help').hidden = true;
   if (url.get('site')) { $('help').hidden = true; const s = W.sites[url.get('site')]; if (isCrowd(url.get('site'))) { goTo(url.get('site')); tween.t = 1; } else if (s) { camera.position.copy(s.pos); camera.lookAt(s.look); setLook(camera.quaternion); } }
   else if (url.get('ghost')) { $('help').hidden = true; camera.position.set(230, 90, 280); camera.lookAt(0, 50, 0); setLook(camera.quaternion); }
-  else if (url.get('tour')) { $('help').hidden = true; const s = W.tour[+url.get('tour')]; camera.position.copy(s.pos); camera.lookAt(s.look); setLook(camera.quaternion); }
+  else if (url.get('tour')) { $('help').hidden = true; const s = W.tour[+url.get('tour')] || W.tour.find(t => t.name.includes(url.get('tour'))); camera.position.copy(s.pos); camera.lookAt(s.look); setLook(camera.quaternion); }
   else if (url.get('ride')) { $('help').hidden = true; startRide(url.get('ride')); if (url.get('s')) ride.s = +url.get('s'); }
-  else if (!localStorage.getItem('neSeen')) { $('help').hidden = false; localStorage.setItem('neSeen', '1'); }
+  else if (!url.get('view') && !url.get('prot') && !url.get('atlas') && !localStorage.getItem('neSeen')) { $('help').hidden = false; localStorage.setItem('neSeen', '1'); }
   W.sites.mito_inner ||= W.sites.cristae; W.sites.metabolites ||= { pos: V3(6.2, -5.2, 5.6), look: W.nuc.c.clone() };
   window.NE = { W, camera, goTo, showInfo, startRide, ride, INFO, renderer, missing: () => Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k)) };
   document.title = 'Neuron Explorer'; window.__ready = true;

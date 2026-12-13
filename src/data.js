@@ -212,7 +212,64 @@ const patch = {
 for (const k in patch) Object.assign(INFO[k], patch[k]);
 
 // ---------------- dopamine-neuron mode + additional important proteins ----------------
-export const DA = (() => { try { const u = new URLSearchParams(location.search); return (u.get('cell') || localStorage.getItem('neCell')) === 'da'; } catch (e) { return false; } })();
+export const CELL = (() => { try { const u = new URLSearchParams(location.search); return u.get('cell') || localStorage.getItem('neCell') || 'pyr'; } catch (e) { return 'pyr'; } })();
+export const DA = CELL === 'da';
+// Cell classes the model can be built as. dend rows: [x, y, z, length, root radius, tip radius, branches, label].
+// Shapes are procedural, guided by the reconstructions in the "Real neurons" tab; spineGap > 1 thins the spines.
+export const CELLS = {
+  pyr: { n: 'Cortical pyramidal', soma: 'Pyramidal neuron soma' },
+  da: { n: 'Dopamine (substantia nigra)', soma: 'Dopamine neuron soma' },
+  pk: { n: 'Purkinje cell (cerebellum)', soma: 'Purkinje cell soma', planar: true, spineGap: .55,
+    note: 'One thick primary dendrite opening into a flat, densely spiny fan; a real Purkinje cell carries ~150,000 spines and receives one climbing fibre. Output is GABAergic.',
+    dend: [[.05, 1, 0, 70, 1.9, .8, 7, 'Primary dendrite (flat spiny fan)']] },
+  msn: { n: 'Striatal spiny projection neuron', soma: 'Spiny projection neuron soma', bare: true, spineGap: .7,
+    note: 'Five to six radiating dendrites, smooth near the soma and then densely spiny; cortical glutamate lands on spine heads and dopamine on their necks. Output is GABAergic.',
+    dend: [[.3, 1, .1, 44, 1.0, .5, 2, 'Dendrite'], [-.9, .3, .4, 42, 1.0, .5, 2, 'Dendrite'], [.1, -.5, .9, 40, .95, .5, 1, 'Dendrite'], [-.4, -.7, -.7, 42, 1.0, .5, 2, 'Dendrite'], [-.5, .5, -.8, 40, .95, .5, 1, 'Dendrite'], [.5, -.9, -.2, 38, .9, .5, 1, 'Dendrite']] },
+  pv: { n: 'Fast-spiking basket interneuron', soma: 'Basket interneuron soma', spineGap: 4.5,
+    note: 'Smooth, nearly spine-free radiating dendrites that receive excitatory synapses directly on the shaft, and a myelinated axon. Fires at hundreds of hertz; output is GABAergic.',
+    dend: [[.2, 1, .2, 46, 1.0, .5, 1, 'Dendrite'], [-.9, .1, .5, 44, 1.0, .5, 1, 'Dendrite'], [.1, -.6, .9, 40, .95, .5, 1, 'Dendrite'], [-.3, -.8, -.7, 44, 1.0, .5, 1, 'Dendrite'], [-.7, .6, -.6, 40, .95, .5, 0, 'Dendrite']] },
+  mn: { n: 'Spinal motor neuron', soma: 'Motor neuron soma', spineGap: 4.5,
+    note: 'Many thick, long, almost spine-free dendrites and a large heavily myelinated axon running out to muscle. Output is cholinergic.',
+    dend: [[.1, 1, .1, 66, 1.8, .8, 2, 'Dendrite'], [-.9, .2, .45, 62, 1.7, .75, 2, 'Dendrite'], [.1, -.6, .9, 58, 1.6, .7, 1, 'Dendrite'], [-.3, -.75, -.75, 60, 1.7, .75, 2, 'Dendrite'], [-.75, .55, -.6, 56, 1.6, .7, 1, 'Dendrite'], [.4, -.95, -.1, 54, 1.5, .7, 1, 'Dendrite'], [.3, .6, .85, 54, 1.5, .7, 1, 'Dendrite']] },
+};
+if (!CELLS[CELL]) CELLS[CELL] = CELLS.pyr;
+// marker proteins of the chosen cell class, added to its cytosolic crowd
+const MARK = {
+  calbindin: [['pk', 'msn'], { n: 'Calbindin-D28k', g: 'calbindin', col: 0x99e9f2, d: 'Six-EF-hand Ca²⁺ buffer. Purkinje cells are packed with it, which shapes the large dendritic Ca²⁺ signals behind cerebellar learning.', f: ['Classic Purkinje-cell marker', '~28 kDa'] }],
+  pvalb: [['pv', 'pk'], { n: 'Parvalbumin', g: 'pvalb', col: 0xffc9c9, d: 'Small, slow Ca²⁺ buffer that speeds the decay of Ca²⁺ transients, letting fast-spiking interneurons fire at hundreds of hertz without synaptic build-up.', f: ['Defines PV basket and chandelier cells', '12 kDa'] }],
+  darpp32: [['msn'], { n: 'DARPP-32', g: 'darpp32', col: 0xffd8a8, d: 'Phosphorylated by PKA after D1-receptor activation, it becomes a potent inhibitor of protein phosphatase 1 — the switch that turns a dopamine pulse into lasting changes in spiny projection neurons.', f: ['PPP1R1B gene', 'Marks nearly every striatal projection neuron'] }],
+  chat: [['mn'], { n: 'Choline acetyltransferase (ChAT)', g: 'chat', col: 0xb2f2bb, d: 'Makes acetylcholine from choline and acetyl-CoA. The defining enzyme of motor neurons and other cholinergic cells.', f: ['~69 kDa'] }],
+};
+for (const k in MARK) if (MARK[k][0].includes(CELL)) INFO[k] = { c: CAT.CY, ...MARK[k][1] };
+// among the most abundant proteins measured in brain (PaxDb) that the model lacked
+Object.assign(INFO, {
+  tmsb4: { n: 'Thymosin β4', c: CAT.CY, g: 'tmsb4', col: 0xffe8cc, d: 'A 5 kDa peptide that holds actin monomers in reserve so they cannot polymerise until profilin takes them. The single most abundant protein in the mouse brain proteome by molecule count.', f: ['43 residues', 'Buffers roughly half the unpolymerised actin'] },
+  crmp2: { n: 'CRMP2 (DPYSL2)', c: CAT.CY, g: 'crmp2', col: 0x96f2d7, d: 'Tetramer that binds tubulin dimers and promotes microtubule assembly in growing axons; also links kinesin-1 to its cargo. Phosphorylated by Cdk5 and GSK-3β downstream of semaphorin.', f: ['Among the ten most abundant brain proteins'] },
+  stathmin: { n: 'Stathmin', c: CAT.CY, g: 'stathmin', col: 0xd0bfff, d: 'A slender helix that grips two tubulin dimers and keeps them out of microtubules; phosphorylation releases them.' },
+  mdh: { n: 'Malate dehydrogenase', c: CAT.CY, g: 'mdh', col: 0x8ce99a, d: 'Dimeric enzyme of the malate–aspartate shuttle, which carries the reducing power of glycolytic NADH into mitochondria.' },
+  pgam: { n: 'Phosphoglycerate mutase', c: CAT.CY, g: 'pgam', col: 0x74c0fc, d: 'Glycolysis step 8: moves the phosphate of 3-phosphoglycerate to carbon 2.' },
+  prdx: { n: 'Peroxiredoxin', c: CAT.CY, g: 'prdx', col: 0xffa8a8, d: 'A ring of five dimers that destroys hydrogen peroxide with a reactive cysteine. So abundant that it handles most of the cell\'s peroxide.', f: ['Decamer, ~13 nm across'] },
+  eef2: { n: 'Elongation factor 2', c: CAT.CY, g: 'eef2', col: 0xfcc2d7, d: 'GTPase that ratchets the ribosome one codon along the mRNA. Synaptic activity phosphorylates it through eEF2 kinase to pause most translation in dendrites.' },
+  arf1: { n: 'Arf1', c: CAT.CY, g: 'arf1', col: 0xfff3bf, d: 'Small GTPase that recruits COPI and clathrin adaptor coats to Golgi membranes.' },
+  pebp1: { n: 'PEBP1 (RKIP)', c: CAT.CY, g: 'pebp1', col: 0xc5f6fa, d: 'Small lipid-binding protein that restrains the Raf–MEK–ERK cascade; also the precursor of hippocampal cholinergic neurostimulating peptide.' },
+});
+CAT.PD = 'Postsynaptic density (PSD) proteins';
+Object.assign(INFO, {
+  tarp: { n: 'TARP γ-2 (stargazin)', c: CAT.PD, g: 'tarp', col: 0x86efac, d: 'Four-helix auxiliary subunit that rides on every AMPA receptor. Its tail plugs into PSD-95, which is what actually holds AMPA receptors in the synapse; it also slows the channel\'s closing.', f: ['Up to 4 per receptor', 'Named after the stargazer mouse, which lacks cerebellar AMPA currents'] },
+  densin: { n: 'Densin-180', c: CAT.PD, g: 'densin', col: 0x5eead4, d: 'Leucine-rich-repeat scaffold at the membrane face of the PSD. Binds CaMKII, α-actinin and Shank and helps dock CaMKII next to NMDA receptors.' },
+  akap79: { n: 'AKAP79/150', c: CAT.PD, g: 'akap79', col: 0xfda4af, d: 'Membrane-hugging anchor that parks PKA, calcineurin and PKC beside AMPA receptors, so that one phosphorylates GluA1 for potentiation and the other strips it for depression.', f: ['AKAP5 gene', 'Binds PSD-95 and SAP97'] },
+  irsp53: { n: 'IRSp53 (BAIAP2)', c: CAT.PD, g: 'irsp53', col: 0xfde68a, d: 'Curved I-BAR dimer in the deep PSD. Links PSD-95 and Shank to Rac/Cdc42 and the actin machinery that shapes the spine head.' },
+  kalirin: { n: 'Kalirin-7', c: CAT.PD, g: 'kalirin', col: 0x93c5fd, d: 'A Rac guanine-nucleotide exchange factor bound to PSD-95. NMDA-receptor and CaMKII activity switch it on to grow the spine\'s actin skeleton during long-term potentiation.' },
+  cortactin: { n: 'Cortactin', c: CAT.PD, g: 'cortactin', col: 0xfdba74, d: 'Binds Shank at one end and Arp2/3 and actin filaments at the other, stabilising the branched actin of the spine head.' },
+  drebrin: { n: 'Drebrin A', c: CAT.PD, g: 'drebrin', col: 0xd8b4fe, d: 'Side-binds actin filaments in the spine core and stiffens them. One of the first spine proteins lost in Alzheimer\'s disease.' },
+  actinin: { n: 'α-Actinin-2', c: CAT.PD, g: 'actinin', col: 0xa5b4fc, d: 'Antiparallel rod that cross-links actin filaments and ties them to NMDA receptors, CaMKII and densin.', f: ['~36 nm long'] },
+  spinophilin: { n: 'Spinophilin + protein phosphatase 1', c: CAT.PD, g: 'spinophilin', col: 0x67e8f9, d: 'Actin-bound scaffold that brings PP1 to the spine, where it dephosphorylates AMPA receptors and CaMKII. Its name comes from its enrichment in spines.' },
+  neurogranin: { n: 'Neurogranin', c: CAT.PD, g: 'neurogranin', col: 0xe9d5ff, d: 'Small disordered protein that holds calmodulin in the spine at rest and releases it when Ca²⁺ rises, setting how easily CaMKII is switched on.', f: ['7.5 kDa', 'A cerebrospinal-fluid marker of synapse loss'] },
+  arc_capsid: { n: 'Arc capsid', c: CAT.PD, g: 'arc_capsid', col: 0xffffff, d: 'Arc, an immediate-early gene product made in dendrites after strong activity, drives AMPA-receptor endocytosis. It descends from a retrotransposon Gag protein and can assemble into a virus-like capsid that carries its own mRNA between cells.', f: ['~32 nm capsid (Pastuzyn et al. 2018)', 'Shown assembled; most Arc in a spine is not in capsids'] },
+  pick1: { n: 'PICK1', c: CAT.PD, g: 'pick1', col: 0xbef264, d: 'BAR-domain dimer with PDZ domains that grabs GluA2 at the edge of the synapse and helps pull AMPA receptors inside during long-term depression.' },
+  lrrtm: { n: 'LRRTM2', c: CAT.PD, g: 'lrrtm', col: 0xf0abfc, d: 'Horseshoe-shaped adhesion protein that reaches across the cleft to presynaptic neurexin and, through PSD-95, holds AMPA receptors opposite release sites.' },
+  ephb: { n: 'EphB2 receptor', c: CAT.PD, g: 'ephb', col: 0xfca5a5, d: 'Receptor tyrosine kinase that binds ephrin-B on the bouton. Clusters NMDA receptors and drives spine formation.' },
+});
 CAT.SG = 'Signalling, stress & disease proteins'; CAT.DA = 'Dopamine neuron machinery';
 const SG = CAT.SG, DAc = CAT.DA;
 Object.assign(INFO, {

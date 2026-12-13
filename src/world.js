@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { INFO, DA } from './data.js';
+import { INFO, DA, CELL, CELLS } from './data.js';
 
 export const TAU = Math.PI * 2;
 export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -25,7 +25,7 @@ export const W = {
   soma: { c: V3(0, 0, 0), r: V3(11, 12.5, 11) },
   nuc: { c: V3(0, 1, 0), r: 4.8 },
   nucleolus: { c: V3(1.3, 1.8, -0.9), r: 1.35 },
-  DA, axon: null, cilium: null, oligo: null, uAP: { value: -10 },
+  DA, CELL, CT: CELLS[CELL], axon: null, cilium: null, oligo: null, uAP: { value: -10 },
 };
 
 export function toCol(c) {
@@ -403,7 +403,7 @@ export function locate(p) {
   if (bd < 0) { out.key = 'mito'; out.name = 'Mitochondrial matrix'; return out; }
   const e = ellipsoid(p);
   if (e < 1) {
-    out.crowd = 1; out.key = 'soma'; out.name = e > 0.86 ? (W.DA ? 'Dopamine neuron soma — under the membrane' : 'Soma — cortical cytoplasm') : 'Soma — cytoplasm';
+    out.crowd = 1; out.key = 'soma'; out.name = e > 0.86 ? (W.CELL === 'pyr' ? 'Soma — cortical cytoplasm' : W.CT.soma + ' — under the membrane') : 'Soma — cytoplasm';
     for (const g of W.golgi) if (p.distanceTo(g.c) < g.r) out.name = 'Soma — Golgi apparatus';
     const dn = p.clone().sub(W.nuc.c), dl = dn.length();
     if (dl < 7.6) { dn.normalize(); for (const pt of W.erPatches) if (dn.dot(pt.dir) > pt.cos) out.name = 'Soma — rough ER (Nissl body)'; if (dl < 5.3) out.name = 'Soma — perinuclear cytoplasm'; }

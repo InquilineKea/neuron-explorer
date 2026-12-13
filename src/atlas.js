@@ -13,20 +13,27 @@ export const GENE = {
   pmca: 'Atp2b1', ncx: 'Slc8a1', glut3: 'Slc2a3', eaat2: 'Slc1a2', trkb: 'Ntrk2', psd95: 'Dlg4', shank: 'Shank1', homer: 'Homer1', gkap: 'Dlgap1', syngap: 'Syngap1', gephyrin: 'Gphn',
   neuroligin: 'Nlgn1', neurexin: 'Nrxn1', ncadherin: 'Cdh2', synaptophysin: 'Syp', synaptotagmin: 'Syt1', vglut: 'Slc17a7', vgat: 'Slc32a1', snare: 'Snap25', synapsin: 'Syn1', munc18: 'Stxbp1',
   munc13: 'Unc13a', bassoon: 'Bsn', rim: 'Rims1', clathrin: 'Cltc', dynamin: 'Dnm1', vatpase: 'Atp6v1a', serca: 'Atp2a2', ip3r: 'Itpr1', ryr: 'Ryr2', pdi: 'P4hb', calreticulin: 'Calr', bip: 'Hspa5',
-  atp_synthase: 'Atp5f1a', vdac: 'Vdac1', cytc: 'Cycs', hsp60: 'Hspd1', pdh: 'Pdha1', tom: 'Tomm20', mtorc1: 'Mtor', lamp1: 'Lamp1', importin: 'Kpnb1', pol2: 'Polr2a', topo2: 'Top2b', hnrnp: 'Hnrnpa1',
+  atp_synthase: 'Atp5a1', vdac: 'Vdac1', cytc: 'Cycs', hsp60: 'Hspd1', pdh: 'Pdha1', tom: 'Tomm20', mtorc1: 'Mtor', lamp1: 'Lamp1', importin: 'Kpnb1', pol2: 'Polr2a', topo2: 'Top2b', hnrnp: 'Hnrnpa1',
+  aqp4: 'Aqp4', cav1: 'Cacna1c', cav2: 'Cacna1a', hcn: 'Hcn1', kv1: 'Kcna1', kv2: 'Kcnb1', ncad: 'Cdh2', ncam: 'Ncam1', nrx_nlgn: 'Nlgn1', integrin: 'Itgb1', caspr: 'Cntnap1', cohesin: 'Smc1a', gturc: 'Tubg1', tf: 'Creb1',
+  ribosome: 'Rpl3', respirasome: 'Ndufs1', gap_junction: 'Gjd2', spliceosome: 'Snrnp200', mitoribosome: 'Mrpl12',
+  tmsb4: 'Tmsb4x', crmp2: 'Dpysl2', stathmin: 'Stmn1', mdh: 'Mdh1', pgam: 'Pgam1', prdx: 'Prdx2', eef2: 'Eef2', arf1: 'Arf1', pebp1: 'Pebp1',
+  calbindin: 'Calb1', pvalb: 'Pvalb', darpp32: 'Ppp1r1b', chat: 'Chat',
+  tarp: 'Cacng2', densin: 'Lrrc7', akap79: 'Akap5', irsp53: 'Baiap2', kalirin: 'Kalrn', cortactin: 'Cttn', drebrin: 'Dbn1', actinin: 'Actn2', spinophilin: 'Ppp1r9b', neurogranin: 'Nrgn', arc_capsid: 'Arc', pick1: 'Pick1', lrrtm: 'Lrrtm2', ephb: 'Ephb2',
   lamin: 'Lmnb1', npc: 'Nup98', mbp: 'Mbp', gfap: 'Gfap', proteasome: 'Psma1', nucleosome: 'H3f3b', arc: 'Arc', bdnf: 'Bdnf',
 };
 const SHOW = [['Camk2a', '#ffd166'], ['Actb', '#ef476f'], ['Map2', '#06d6a0'], ['Shank1', '#4cc9f0'], ['Dlg4', '#b388ff'], ['Calm1', '#ff9f1c'], ['Tubb3', '#80ed99'], ['Eef1a1', '#f72585'], ['Snap25', '#00b4d8'], ['Gria1', '#c77dff'], ['Arc', '#ffffff'], ['Bdnf', '#ff6b6b']];
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-export let A = null, H = null, D = null; let dN = +(localStorage.getItem('neDN') || 0); let hN = +(localStorage.getItem('neHN') || 3), hT = localStorage.getItem('neHT') || 'Exc L2-3 LINC00507 FREM3', ghost = null, SC = null, FLY = null;
+export let A = null, H = null, D = null; let MO = null, rnSel = '0:0'; let dN = +(localStorage.getItem('neDN') || 0); let hN = +(localStorage.getItem('neHN') || 3), hT = localStorage.getItem('neHT') || 'Exc L2-3 LINC00507 FREM3', ghost = null, SC = null, FLY = null;
 const SWC_COL = { 1: '#ffffff', 2: '#7d8fb3', 3: '#4cc9f0', 4: '#ff6bd6' }; let typeI = +(localStorage.getItem('neType') || 9), geneSel = null, pts = null, NS = 0, ND = 0, gidx = null;
 
 export async function initAtlas(scene, tex, flyTo) {
   SC = scene; FLY = flyTo;
   [A, H, D] = await Promise.all(['atlas', 'human', 'dopamine'].map(f => fetch(`./assets/${f}.json`).then(r => r.json())));
+  try { MO = await fetch('./assets/morph.json').then(r => r.json()); MO.classes = MO.classes.filter(c => c.neurons.length); const i = MO.classes.findIndex(c => c.key === W.CELL); if (i >= 0) rnSel = i + ':0'; } catch (e) { MO = { classes: [], source: '' }; }
   if (!H.neurons[hN]) hN = 0; if (!H.tx.types.some(t => t.name === hT)) hT = H.tx.types[0].name;
   if (!A.merfish.types[typeI]) typeI = 0;
-  buildTranscripts(scene, tex); buildPanel(); drawMap(); showType(); colourTranscripts(); showHuman(); showHType(); showDA(); drawDAMap();
+  buildTranscripts(scene, tex); buildPanel(); drawMap(); showType(); colourTranscripts(); showHuman(); showHType(); showDA(); drawDAMap(); showRN();
+  if (MO.classes.some(c => c.key === W.CELL)) document.querySelector('#atTabs [data-t=rn]').click();
   if (W.DA) document.querySelector('#atTabs [data-t=da]').click();
 }
 
@@ -65,7 +72,7 @@ function bar(label, v, max, colr, extra = '', gene = label) { return `<div class
 function buildPanel() {
   const M = A.merfish, el = $('atlas');
   el.innerHTML = `<button id="atlasClose" title="Close">×</button>
-    <div id="atTabs"><button data-t="hs" class="on">Human neuron</button><button data-t="mm">Mouse spatial atlas</button><button data-t="da">Dopamine neuron</button></div>
+    <div id="atTabs"><button data-t="hs" class="on">Human neuron</button><button data-t="mm">Mouse spatial atlas</button><button data-t="da">Dopamine neuron</button><button data-t="rn">Other real neurons</button></div>
     <div id="tab_hs"><div class="cat">Allen Cell Types Database · human cortex</div><h2>A real human neuron</h2>
     <select id="hsNeuron">${H.neurons.map((n, i) => `<option value="${i}">Layer ${n.layer} ${n.spiny} · ${esc(n.area)} · ${n.name}</option>`).join('')}</select>
     <canvas id="hsMorph" width="640" height="640"></canvas>
@@ -86,6 +93,11 @@ function buildPanel() {
     <h3>What marks them <small>mean log₂ expr · vs other neurons · % cells</small></h3><div id="daTop">${D.merfish.top.map(([g, mu, d, fr]) => `<div class="gb nc"><span>${esc(g)}</span><i><b style="width:${Math.min(100, mu / 8 * 100).toFixed(0)}%;background:#ffb454"></b></i><em>${mu.toFixed(1)} · +${d.toFixed(1)} · ${(fr * 100).toFixed(0)}%</em></div>`).join('')}</div>
     <h3>Subtypes <small>genes above the dopamine average</small></h3>${D.merfish.types.map(t => `<div class="src"><b>${esc(t.name)}</b> · ${t.n} cells — ${t.top.map(g => `${esc(g[0])} +${g[2].toFixed(1)}`).join(', ')}</div>`).join('')}
     <div class="src">Expression is measured (MERFISH, 1,122-gene panel). The 3D placement of proteins in the model is illustrative.</div></div>
+    <div id="tab_rn" hidden><div class="cat">NeuroMorpho.org · reconstructed neurons</div><h2>Real neurons of other classes</h2>
+    <select id="rnNeuron">${MO.classes.map((c, i) => `<optgroup label="${esc(c.label)}">${c.neurons.map((n, j) => `<option value="${i}:${j}">${esc(n.name)} · ${esc(n.species)}</option>`).join('')}</optgroup>`).join('')}</select>
+    <canvas id="rnMorph" width="640" height="640"></canvas>
+    <div class="src"><b style="color:#ff6bd6">■</b> apical dendrite <b style="color:#4cc9f0">■</b> dendrites <b style="color:#7d8fb3">■</b> axon (where traced) — 3D reconstruction, projected flat.</div>
+    <div id="rnInfo"></div><div class="src">${esc(MO.source)}. To build the 3D model as one of these classes, use “Cell” in the bottom bar; the model's shape is procedural, guided by these reconstructions.</div></div>
     <div id="tab_mm" hidden><div class="cat">Spatial transcriptomics</div><h2>Which neuron is this?</h2>
     <select id="atType">${M.types.map((t, i) => `<option value="${i}">${esc(t.name)} · ${t.n.toLocaleString()} cells</option>`).join('')}</select>
     <canvas id="atMap" width="600" height="${Math.round(600 * M.aspect)}"></canvas>
@@ -96,7 +108,8 @@ function buildPanel() {
     <div class="src">${esc(A.local.source)} · ${A.local.n.toLocaleString()} genes. Click any gene to light up its transcripts in the cell; dot numbers in soma and dendrites follow the measured abundances, exact positions are illustrative.</div>
     <div id="atLegend">${SHOW.map(([g, c]) => `<span class="gb" data-g="${g}"><b style="background:${c}"></b>${g}</span>`).join('')}<span class="gb" data-g=""><b style="background:#8c4866"></b>all other mRNAs</span></div>
     <label class="tg"><input id="tRNA" type="checkbox" ${pts.visible ? 'checked' : ''}> Show transcripts in the cell</label></div>`;
-  $('atTabs').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; for (const b of $('atTabs').children) b.classList.toggle('on', b === e.target); for (const k of ['hs', 'mm', 'da']) $('tab_' + k).hidden = t !== k; };
+  $('atTabs').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; for (const b of $('atTabs').children) b.classList.toggle('on', b === e.target); for (const k of ['hs', 'mm', 'da', 'rn']) $('tab_' + k).hidden = t !== k; };
+  $('rnNeuron').value = rnSel; $('rnNeuron').onchange = (e) => { rnSel = e.target.value; showRN(); };
   $('daNeuron').value = dN; $('daNeuron').onchange = (e) => { dN = +e.target.value; localStorage.setItem('neDN', dN); showDA(); };
   $('hsNeuron').value = hN; $('hsNeuron').onchange = (e) => { hN = +e.target.value; localStorage.setItem('neHN', hN); showHuman(); if (ghost) setGhost(true); };
   $('hsType').value = hT; $('hsType').onchange = (e) => { hT = e.target.value; localStorage.setItem('neHT', hT); showHType(); };
@@ -181,6 +194,12 @@ function showDA() {
   const row = (l, v) => v == null ? '' : `<span>${l}</span><b>${v}</b>`;
   $('daInfo').innerHTML = `<div class="rg">${row('Animal', `${esc(n.species)}${n.strain ? ', ' + esc(n.strain) : ''}, ${esc(n.age || '')} ${esc(n.sex || '')}`)}${row('Region', esc(n.region))}${row('Method', esc(n.method))}
     ${row('Dendrites', (n.dendLen / 1000).toFixed(1) + ' mm total · ' + n.stems + ' stems · ' + n.bif + ' branch points')}${row('Axon traced', (n.axonLen / 1000).toFixed(1) + ' mm')}${row('Reach', n.reach + ' µm from soma')}</div>`;
+}
+function showRN() {
+  const [i, j] = rnSel.split(':').map(Number), c = MO.classes[i], n = c && c.neurons[j]; if (!n) return; drawMorph(n, $('rnMorph'));
+  const row = (l, v) => v == null ? '' : `<span>${l}</span><b>${v}</b>`;
+  $('rnInfo').innerHTML = `<div class="rg">${row('Class', esc(c.label))}${row('Animal', `${esc(n.species)}${n.strain ? ', ' + esc(n.strain) : ''}, ${esc(n.age || '')} ${esc(n.sex || '')}`)}${row('Region', esc(n.region))}${row('Method', esc(n.method))}
+    ${row('Dendrites', (n.dendLen / 1000).toFixed(1) + ' mm total · ' + n.stems + ' stems · ' + n.bif + ' branch points')}${row('Axon traced', n.axonLen ? (n.axonLen / 1000).toFixed(1) + ' mm' : 'not traced')}${row('Reach', n.reach + ' µm from soma')}${row('Archive', esc(n.archive) + (n.ref ? ' · PMID ' + esc(n.ref) : ''))}</div>`;
 }
 function drawDAMap() {
   const cv = $('daMap'), x = cv.getContext('2d'), m = D.merfish.pts, w = cv.width, h = cv.height;

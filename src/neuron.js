@@ -35,14 +35,17 @@ export function buildMorphology(rng) {
   // dendrites
   const branchRoots = [];
   const defs = [[V3(.05, 1, .05), 62, 1.45, .62, 3, 'Apical dendrite'], [V3(-.85, -.35, .5), 40, 1.0, .5, 1, 'Basal dendrite'], [V3(.1, -.55, .9), 38, 1.0, .5, 1, 'Basal dendrite'], [V3(-.3, -.6, -.85), 40, 1.0, .5, 1, 'Basal dendrite'], [V3(-.9, .35, -.45), 36, .95, .5, 1, 'Basal dendrite']];
+  const CT = W.CT;
+  if (CT.dend) defs.splice(0, defs.length, ...CT.dend.map(([x, y, z, len, r0, r1, nb, label]) => [V3(x, y, z), len, r0, r1, nb, label]));
   if (W.DA) defs.splice(0, defs.length, [V3(.25, 1, .1), 68, 1.5, .72, 1, 'Dendrite'], [V3(-.9, -.15, .45), 60, 1.35, .68, 1, 'Dendrite'], [V3(.05, -.7, .8), 52, 1.25, .62, 0, 'Dendrite (to pars reticulata)'], [V3(-.35, -.45, -.85), 56, 1.3, .65, 1, 'Dendrite']);
   for (const [dir, len, r0, r1, nb, label] of defs) {
     const P = primary('dendrite', dir, len, (s) => r1 + (r0 - r1) * Math.exp(-s / len * 3) + 0.7 * Math.exp(-s / 2.5), label, 0.2);
     P.s0 = 0; dends.push(P); GEO.dend.push(capTube(P, 18, 0));
     for (let k = 0; k < nb; k++) {
-      const s = P.len * (0.3 + 0.2 * k), a = P.at(s), ph = rng() * TAU;
+      const s = P.len * (nb > 3 ? .16 + .72 * k / nb : 0.3 + 0.2 * k), a = P.at(s), ph = rng() * TAU;
       const side = a.n.clone().multiplyScalar(Math.cos(ph)).addScaledVector(a.b, Math.sin(ph));
-      const bl = (P.len - s) * 0.8, br = a.r * 0.7;
+      if (CT.planar) { side.z *= .12; side.x = (k % 2 ? -1 : 1) * Math.abs(side.x); side.normalize(); } // Purkinje arbors are flat fans
+      const bl = (P.len - s) * (CT.planar ? 1.1 : 0.8), br = a.r * 0.7;
       const B = new Path(wander(a.p, a.t.clone().multiplyScalar(.72).addScaledVector(side, .7), bl, rng, 4, .2), 0.4);
       B.setRadius((ss) => Math.max(.4, br * (1 - .4 * ss / bl))); B.kind = 'dendrite'; B.label = label + ' branch'; B.s0 = a.r * 0.9; W.neurites.push(B); dends.push(B);
       const rr = B.at(0).r * 0.97; branchRoots.push({ a: a.p, b: B.at(a.r * 1.7).p, ra: rr, rb: rr });
@@ -51,10 +54,10 @@ export function buildMorphology(rng) {
   }
   W.dendMat = membraneMat(0x58c4dd, { opacity: 0.27, ell: ELL, sub: branchRoots, volt: 1, vlen: 70, cut: [3.5, 45] });
   add(new THREE.Mesh(mergeRaw(GEO.dend), W.dendMat), 'dendrite');
-  { const a = dends[0].at(22); site('dendrite', a.p.clone().addScaledVector(a.n, 7), a.p, W.DA ? 'Primary dendrite' : 'Apical dendrite', 40); tour('Inside a dendrite', dends[0].at(13).p, dends[0].at(20).p, 'Microtubule tracks, smooth ER, mitochondria — and spines branching off on all sides.'); }
+  { const a = dends[0].at(22); site('dendrite', a.p.clone().addScaledVector(a.n, 7), a.p, W.DA || CT.dend ? 'Primary dendrite' : 'Apical dendrite', 40); tour('Inside a dendrite', dends[0].at(13).p, dends[0].at(20).p, 'Microtubule tracks, smooth ER, mitochondria — and spines branching off on all sides.'); }
   // axon
   const ax = primary('axon', V3(1, -.25, .1), 100, (s) => 0.55 + 2.0 * Math.exp(-s / 2.6), 'Axon', 0.1);
-  W.axon = { path: ax, len: ax.len, ais: [7.5, 20], internodes: W.DA ? [] : [[22, 42], [44, 64], [66, 86]] };
+  W.axon = { path: ax, len: ax.len, ais: [7.5, 20], internodes: W.DA || CT.bare ? [] : [[22, 42], [44, 64], [66, 86]] };
   // cilium
   const ci = primary('cilium', V3(.55, .55, -.63), 9, () => 0.3, 'Primary cilium', 0.05); W.cilium = ci;
   add(new THREE.Mesh(capTube(ci, 12, 0, .3), membraneMat(0xa3e635, { opacity: .3, ell: ELL, cut: null })), 'cilium');
@@ -119,10 +122,28 @@ function synapse(sp, rng) {
   const A = Rs * Rs / .36;   // area factor relative to a big synapse
   // --- postsynaptic density
   put('psd', at(0, 0, yP - .075), qFromY(axis), V3(Rs * .97, .11, Rs * .97));
-  for (let i = N(50 * A, 6); i--;) put('ampar', dp(.92, yP), up());
+  // Receptors are not spread evenly: they sit in ~80 nm nanodomains that line up with presynaptic release sites
+  // ("trans-synaptic nanocolumns", Tang et al. 2016; MacGillavry et al. 2013).
+  const doms = Array.from({ length: hero ? 3 : 1 + (rng() < .5) }, () => { const r = Rs * .55 * Math.sqrt(rng()), th = rng() * TAU; return [r * Math.cos(th), r * Math.sin(th)]; });
+  const nd = (y, f = .7, sd = .075) => { if (rng() > f) return dp(.92, y); const d = rng.pick(doms), r = sd * Math.sqrt(-2 * Math.log(1 - rng() * .98)), th = rng() * TAU; return az.clone().addScaledVector(ex, d[0] + r * Math.cos(th)).addScaledVector(ez, d[1] + r * Math.sin(th)).addScaledVector(axis, y); };
+  sp.doms = doms;
+  for (let i = N(50 * A, 6); i--;) { const p = nd(yP); put('ampar', p, up()); if (i % 2 === 0 || hero) put('tarp', p.clone().addScaledVector(ex, .016).addScaledVector(ez, rng.range(-.012, .012)), up()); }
+  for (let i = N(14 * A, 2); i--;) put('densin', dp(.9, yP - .012), up());
+  for (let i = N(12 * A, 2); i--;) put('akap79', nd(yP - .022, .5), qFromY(axis, rng() * TAU));
+  for (let i = N(18 * A, 2); i--;) put('irsp53', dp(.9, yP - .09), rng.quat());
+  for (let i = N(10 * A, 1); i--;) put('kalirin', nd(yP - .03, .5), up());
+  for (let i = N(18, 2); i--;) put('cortactin', dp(.9, yP - rng.range(.13, .2)), up());
+  for (let i = N(18, 2); i--;) put('drebrin', dp(.7, yP - rng.range(.2, Math.max(.25, R * .8))), rng.quat());
+  for (let i = N(14, 2); i--;) put('actinin', dp(.8, yP - rng.range(.16, Math.max(.2, R * .7))), rng.quat());
+  for (let i = N(14, 2); i--;) put('spinophilin', dp(.85, yP - rng.range(.16, Math.max(.2, R * .9))), rng.quat());
+  for (let i = N(70, 4); i--;) put('neurogranin', dp(.95, yP - rng.range(.04, Math.max(.1, R * 1.1))), rng.quat());
+  for (let i = N(8, 1); i--;) put('pick1', at(Rs * rng.range(1.02, 1.15), rng() * TAU, yP - .02), rng.quat());
+  for (let i = N(10, 1); i--;) put('lrrtm', nd(-.035, .6), up());
+  for (let i = N(8, 1); i--;) put('ephb', at(Rs * rng.range(.75, .98), rng() * TAU, -.035), up());
+  if (hero) for (let i = 0; i < 2; i++) put('arc_capsid', at(Rs * 1.1, rng() * TAU, yP - rng.range(.3, .5)), rng.quat());
   for (let i = N(16 * A, 2); i--;) put('nmdar', dp(.6, yP), up());
   for (let i = N(10, 1); i--;) put('mglur', at(Rs * rng.range(.93, 1), rng() * TAU, yP), up());
-  for (let i = N(90 * A, 8); i--;) put('psd95', dp(.95, yP - .008), up());
+  for (let i = N(90 * A, 8); i--;) put('psd95', nd(yP - .008, .6, .09), up());
   for (let i = N(40 * A, 3); i--;) put('gkap', dp(.95, yP - .05), up());
   for (let i = N(36 * A, 3); i--;) put('shank', dp(.95, yP - .075), up());
   for (let i = N(16 * A, 2); i--;) put('homer', dp(.8, yP - .135), up());
@@ -131,9 +152,9 @@ function synapse(sp, rng) {
   for (let i = N(18, 2); i--;) put('nrx_nlgn', dp(.9, -.035), up());
   for (let i = N(14, 2); i--;) put('ncad', at(Rs * rng.range(.9, 1), rng() * TAU, -.035), up());
   // --- active zone
-  for (let i = N(26 * A, 3); i--;) put('cav2', dp(.8, 0), dn());
+  for (let i = N(26 * A, 3); i--;) put('cav2', nd(0, .65), dn());
   for (let i = N(16 * A, 3); i--;) put('bassoon', dp(.9, 0), up());
-  for (let i = N(10 * A, 3); i--;) { const p = dp(.82, .012); put('snare', p, up()); put('sv', p.clone().addScaledVector(axis, .072), rng.quat(), 1, hero ? 'sv' : 'svLo'); }
+  for (let i = N(10 * A, 3); i--;) { const p = nd(.012, .65, .06); put('snare', p, up()); put('sv', p.clone().addScaledVector(axis, .072), rng.quat(), 1, hero ? 'sv' : 'svLo'); }
   let mA = null, mB = null; const mr = .24;
   if (bt.r > .75) { const c = bt.c.clone().addScaledVector(axis, bt.r * .42), u = ex.clone().applyAxisAngle(axis, rng() * TAU); mA = c.clone().addScaledVector(u, -bt.r * .42); mB = c.clone().addScaledVector(u, bt.r * .42); mito(mA, mB, mr, hero, rng); }
   const pool = [];
@@ -174,7 +195,7 @@ export function buildNeurites(rng) {
     for (let s = s0 + 3; s < D.len - 5; s += rng.range(9, 14)) { const a = rng() * TAU; mito(D.off(s, a, -.4).p, D.off(s + rng.range(2, 3.4), a + .3, -.4).p, Math.min(.3, D.at(s).r * .34), false, rng); }
     for (let s = s0; s < D.len - .5; s += .16 / Q) { const o = D.off(s, rng() * TAU, -1); put(rng.pick(['nka', 'nka', 'kv', 'kv', 'gpcr', 'cav1', 'pmca', 'glut3', 'trkb', 'ncam', 'k2p', 'ncx', 'integrin']), o.p, qFromY(o.nrm, rng() * TAU)); }
     for (let s = s0 + 4; s < D.len - 3; s += rng.range(7, 12)) put('rna_granule', D.off(s, rng() * TAU, -.5).p, rng.quat(), rng.range(.13, .2));
-    for (let s = s0 + .6; s < D.len - .8; s += rng.range(1.9, 2.9) * (W.DA ? 4.5 : 1)) {
+    for (let s = s0 + .6; s < D.len - .8; s += rng.range(1.9, 2.9) * (W.DA ? 4.5 : W.CT.spineGap || 1)) {
       ang += 2.4; const o = D.off(s, ang, -1), u = rng(), sp = makeSpine(u < .56 ? 'mushroom' : u < .8 ? 'thin' : u < .92 ? 'stubby' : 'filopodium', o.p.clone().addScaledVector(o.nrm, -.02), o.nrm, rng.range(1.55, 2.3), rng, { hero: di === 0 && heroes < 3 && s > 12 && u < .56 });
       if (sp && sp.hero) heroes++;
     }
