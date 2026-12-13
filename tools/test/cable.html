@@ -1,0 +1,12 @@
+<script type="module">
+import { Cable } from '../../src/cable.js';
+for (const [name, o, stim] of [['pyr', { dendLen: 70, axonLen: 100, ais: [7.5, 20], internodes: [[22, 42], [44, 64], [66, 86]] }, 'syn'], ['da', { dendLen: 70, axonLen: 100, ais: [7.5, 20], internodes: [], }, 'pulse']]) {
+  const c = new Cable(o); const t0 = performance.now(); let out = [], peakT = {}, peakV = {};
+  c.step(5); out.push('rest soma ' + c.V[c.iS].toFixed(1) + ' tip ' + c.V[0].toFixed(1) + ' end ' + c.V[c.N - 1].toFixed(1));
+  if (stim === 'syn') c.synapse(); else c.pulse();
+  const probes = { dtip: 0, syn: c.synI, dprox: c.nd - 3, soma: c.iS, ais: c.axonI(14), n1: c.axonI(43), my: c.axonI(54), n2: c.axonI(65), end: c.axonI(97) }, T = 14; let spikes = 0, up = false;
+  for (let t = 0; t < T; t += .05) { c.step(.05); for (const k in probes) { const v = c.V[probes[k]]; if (!(v <= peakV[k])) { peakV[k] = v; peakT[k] = t; } } const vs = c.V[c.iS]; if (!up && vs > 0) { up = true; spikes++; } if (up && vs < -40) up = false; if (!isFinite(vs)) { out.push('NaN at ' + t); break; } }
+  for (const k in probes) out.push(`${k}: peak ${peakV[k].toFixed(1)} mV at ${peakT[k].toFixed(2)} ms`);
+  console.log(name, 'spikes', spikes, 'in', T, 'ms |', out.join(' | '), '| cpu ms per sim ms', ((performance.now() - t0) / (T + 5)).toFixed(2));
+}
+</script>

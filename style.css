@@ -57,3 +57,6 @@ button:hover{background:#1f3a7c}button.on{background:#2f6df0;border-color:#7fb2f
 .gb.nc{cursor:default}.gb.nc:hover{background:none}
 #daMorph,#daMap{width:100%;border-radius:8px;border:1px solid #1d2c55;display:block}#daNeuron{width:100%;padding:6px;border-radius:7px;border:1px solid #2b4378;background:#0a1330;color:#fff;margin-bottom:8px}
 #atlas{width:380px}#atTabs button{font-size:11px}
+#spike{right:10px;bottom:96px;width:396px;padding:8px 12px;font-size:11px;z-index:2}
+#spike .sT{color:#8fc0ff;font-size:10px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}#scope{width:372px;height:292px;display:block}
+#scopeTxt{color:#dbe7ff;font-variant-numeric:tabular-nums;margin:3px 0;min-height:14px}#spike .sN{color:#8195c0;font-size:10px;line-height:1.35;margin-bottom:4px}

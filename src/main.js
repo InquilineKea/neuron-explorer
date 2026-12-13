@@ -11,6 +11,7 @@ import { N8AOPass } from 'n8ao';
 import { RHEO, rheoFor, rheoCard, rheoPanel } from './rheology.js';
 import { buildExtras, updateExtras } from './extras.js';
 import { buildMore } from './dopamine.js';
+import { buildSpike, updateSpike, fire, setAuto } from './spike.js';
 import { initAtlas, cardExtra, selectGene, showGhost } from './atlas.js';
 import { buildOrganelles, finishMitos } from './organelles.js';
 import { buildMorphology, buildNeurites, buildTraffic, updateTraffic, MT_R } from './neuron.js';
@@ -347,7 +348,10 @@ $('bHelp').onclick = () => { $('help').hidden = false; }; $('helpClose').onclick
 $('tCrowd').onchange = (e) => { crowdOn = e.target.checked; };
 $('cell').value = W.DA ? 'da' : 'pyr'; $('cell').onchange = (e) => { localStorage.setItem('neCell', e.target.value); url.set('cell', e.target.value); url.delete('site'); url.delete('tour'); location.search = url.toString(); };
 $('qual').onchange = (e) => { localStorage.setItem('neQ', e.target.value); url.set('q', e.target.value); location.search = url.toString(); };
-let apT = 2; $('bAP').onclick = () => { W.uAP.value = 0; apT = 6; };
+$('bAP').onclick = () => fire();
+$('bScope').onclick = () => { const r = $('spike'); r.hidden = !r.hidden; localStorage.setItem('neScope', r.hidden ? '0' : '1'); $('bScope').classList.toggle('on', !r.hidden); };
+$('spike').hidden = localStorage.getItem('neScope') === '0'; $('bScope').classList.toggle('on', !$('spike').hidden);
+$('tAuto').onchange = (e) => setAuto(e.target.checked);
 
 const FOGC = { ecs: 0x060a1a, oligo: 0x060a1a, soma: 0x0a2030, nucleus: 0x171233, nucleolus: 0x201038, mito: 0x2a170d, spine: 0x0b2030, bouton: 0x1c1a10, cleft: 0x0d1a14 }, _fogC = new THREE.Color();
 // ---------------------------------------------------------------- main loop
@@ -361,7 +365,7 @@ function tick(now) {
   if (frame % 3 === 0 || mode === 'ride') loc = locate(camera.position);
   updateExtras(dt, t); updateTraffic(dt); rh = rheoFor(loc); crowdT += dt * rh.motion; updateCrowd(loc, crowdT); updateSparks(dt);
   // action potential: travels the axon every few seconds
-  apT -= dt; if (apT < 0) { apT = 5; W.uAP.value = 0; } if (W.uAP.value < W.axon.len + 8) W.uAP.value += dt * 42;
+  updateSpike(dt, !$('spike').hidden);
   bot.userData.tail.rotation.z = t * 14;
   const fd = loc.key === 'ecs' || loc.key === 'oligo' ? .0055 : loc.key === 'soma' || loc.key === 'nucleus' || loc.key === 'nucleolus' ? .03 : .045; fogD += (fd - fogD) * Math.min(1, dt * 2); scene.fog.density = fogD;
   _fogC.set(FOGC[loc.key] ?? (loc.crowd ? 0x0a1d2c : 0x060a1a)); BG.lerp(_fogC, Math.min(1, dt * 2.5)); scene.fog.color.copy(BG);
@@ -381,7 +385,7 @@ async function start() {
   await loadStructures();
   const atlasReady = (tex) => initAtlas(scene, tex, flyTo).then(() => { if (url.get('atlas')) { $('atlas').hidden = false; if (url.get('atlas') === 'mm') document.querySelector('#atTabs [data-t=mm]').click(); } if (url.get('ghost')) showGhost(); if (url.get('gene')) selectGene(url.get('gene')); }).catch((e) => console.log('atlas failed ' + e.message));
   const t0 = performance.now();
-  build(); buildCrowd(); buildSparks(); buildBot(); buildRider(); buildList(); buildLabels();
+  build(); buildCrowd(); buildSparks(); buildSpike(scene, W.Q || 1); buildBot(); buildRider(); buildList(); buildLabels();
   await atlasReady(dotTex());
   W.tour.sort((a, b) => (ORDER.indexOf(a.name) + 99) % 99 - (ORDER.indexOf(b.name) + 99) % 99);
   console.log('built', JSON.stringify(W.stats), JSON.stringify(renderer.info.memory), 'spines', W.spines.length, 'boutons', W.boutons.length, 'mitos', W.mitos.length, 'tour', W.tour.length, 'missing', Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k) && !['mito_inner', 'metabolites'].includes(k)).join(','));

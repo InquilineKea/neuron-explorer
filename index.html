@@ -29,6 +29,13 @@
 
 <aside id="atlas" hidden></aside>
 <aside id="rheo"><div id="rheoBody"></div><label class="tg"><input id="tDrag" type="checkbox" checked> Microbot feels the local viscosity</label></aside>
+<aside id="spike">
+  <div class="sT">Membrane biophysics · Hodgkin–Huxley cable model, running live</div>
+  <canvas id="scope" width="372" height="292"></canvas>
+  <div id="scopeTxt"></div>
+  <div class="sN">C·dV/dt = −g<sub>Na</sub>m³h(V−E<sub>Na</sub>) − g<sub>K</sub>n⁴(V−E<sub>K</sub>) − g<sub>L</sub>(V−E<sub>L</sub>) + axial current. Slowed about 450×. Charge is carried by <b>ions</b> (<span style="color:#fbbf24">Na⁺ in</span>, <span style="color:#a78bfa">K⁺ out</span>, <span style="color:#99fff2">axial current</span>), not electrons. Squid-axon kinetics on a lumped cable: timing and shapes are simulated, distances are not to scale.</div>
+  <label class="tg"><input id="tAuto" type="checkbox" checked> Fire automatically</label>
+</aside>
 <aside id="card" hidden>
   <button id="cardClose" title="Close">×</button>
   <div id="cardCat"></div>
@@ -53,6 +60,7 @@
   <button id="bTour">Tour</button>
   <button id="bAtlas" title="Spatial transcriptomics: MERFISH cell atlas and soma-vs-neurite mRNA">Transcriptome</button>
   <button id="bRheo" title="Viscosity, diffusion and stiffness of the compartment you are in">Rheology</button>
+  <button id="bScope" title="Live membrane potential, ionic currents and channel gates">Biophysics</button>
   <button id="bAP" title="Fire an action potential down the axon">Fire spike</button>
   <label>Speed <input id="speed" type="range" min="0" max="1" step="0.001" value="0.5"><span id="speedv"></span></label>
   <label><input id="tLabels" type="checkbox" checked> Labels</label>

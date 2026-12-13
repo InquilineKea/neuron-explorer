@@ -25,7 +25,9 @@ export function buildMorphology(rng) {
   const roots = W.somaRoots = []; ELL = { c: W.soma.c, r: W.soma.r };
   const primary = (kind, dir, len, rfn, label, jit) => {
     const start = somaSurf(dir).p.multiplyScalar(0.72);
-    const P = new Path(wander(start, dir, len, rng, 5, jit), 0.4); P.setRadius(rfn); P.kind = kind; P.label = label; W.neurites.push(P);
+    // real neurites are tortuous and their calibre wobbles: more curvature, plus a slow and a fast radius modulation
+    const ph = rng() * TAU, vary = (x) => 1 + smooth((x - 3) / 5) * (.11 * Math.sin(x * .62 + ph) + .07 * Math.sin(x * 1.9 + ph * 2.3));
+    const P = new Path(wander(start, dir, len, rng, 4, jit * (kind === 'axon' ? 2.4 : 1.7)), 0.4); P.setRadius(kind === 'cilium' ? rfn : (x, L) => rfn(x, L) * vary(x)); P.kind = kind; P.label = label; W.neurites.push(P);
     let sx = 0; while (sx < 8 && ellipsoid(P.at(sx).p) < 1) sx += 0.1; P.sx = sx;
     const r = P.at(sx).r; roots.push({ a: P.at(0).p, b: P.at(sx + 1.2).p, ra: r, rb: r });
     return P;
@@ -44,10 +46,10 @@ export function buildMorphology(rng) {
       const B = new Path(wander(a.p, a.t.clone().multiplyScalar(.72).addScaledVector(side, .7), bl, rng, 4, .2), 0.4);
       B.setRadius((ss) => Math.max(.4, br * (1 - .4 * ss / bl))); B.kind = 'dendrite'; B.label = label + ' branch'; B.s0 = a.r * 0.9; W.neurites.push(B); dends.push(B);
       const rr = B.at(0).r * 0.97; branchRoots.push({ a: a.p, b: B.at(a.r * 1.7).p, ra: rr, rb: rr });
-      GEO.dend.push(capTube(B, 14, B.s0));
+      B.d0 = s; { const g = capTube(B, 14, B.s0), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) + s); GEO.dend.push(g); }
     }
   }
-  W.dendMat = membraneMat(0x58c4dd, { opacity: 0.27, ell: ELL, sub: branchRoots });
+  W.dendMat = membraneMat(0x58c4dd, { opacity: 0.27, ell: ELL, sub: branchRoots, volt: 1, vlen: 70 });
   add(new THREE.Mesh(mergeRaw(GEO.dend), W.dendMat), 'dendrite');
   { const a = dends[0].at(22); site('dendrite', a.p.clone().addScaledVector(a.n, 7), a.p, W.DA ? 'Primary dendrite' : 'Apical dendrite', 40); tour('Inside a dendrite', dends[0].at(13).p, dends[0].at(20).p, 'Microtubule tracks, smooth ER, mitochondria — and spines branching off on all sides.'); }
   // axon
@@ -59,7 +61,7 @@ export function buildMorphology(rng) {
   for (let i = 0; i < 40; i++) { const o = ci.off(rng.range(ci.sx + .3, ci.len - .3), rng() * TAU, -1); put('gpcr', o.p, qFromY(o.nrm, rng() * TAU)); }
   // soma membrane
   const sg = new THREE.SphereGeometry(1, 96, 64); sg.scale(W.soma.r.x, W.soma.r.y, W.soma.r.z); sg.computeVertexNormals();
-  add(new THREE.Mesh(sg, membraneMat(0x4aa8ff, { opacity: 0.2, sub: roots })), 'soma');
+  add(new THREE.Mesh(sg, membraneMat(0x4aa8ff, { opacity: 0.2, sub: roots, volt: 2 })), 'soma');
   site('soma', V3(6, 6, 30), V3(0, 0, 0), 'Soma (cell body)', 70);
 }
 
@@ -179,7 +181,7 @@ export function buildNeurites(rng) {
   });
   // ---------- axon
   const ax = W.axon.path, AL = ax.len, AX = W.axon;
-  const axMat = membraneMat(0x7dd3fc, { opacity: .3, ell: ELL, pulse: true });
+  const axMat = membraneMat(0x7dd3fc, { opacity: .3, ell: ELL, pulse: true, vlen: AL });
   add(new THREE.Mesh(ax.tube(18, 0, AL), axMat), 'axon');
   const inMy = (s) => AX.internodes.some(n => s > n[0] && s < n[1]);
   const E = ax.at(AL).p, Et = ax.at(AL).t, En = ax.at(AL).n, Eb = ax.at(AL).b;

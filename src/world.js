@@ -107,6 +107,8 @@ export class Path {
 }
 
 // ---------- scene registry ----------
+// membrane potential along the axon (row 0) and the equivalent dendrite (row 1), written every frame by spike.js; 0..1 = -90..+50 mV
+W.vTex = new THREE.DataTexture(new Uint8Array(256 * 2 * 4).fill(46), 256, 2); W.vTex.magFilter = W.vTex.minFilter = THREE.LinearFilter; W.vTex.needsUpdate = true; W.vSoma = { value: 0.18 };
 export function group(cat) {
   if (!W.groups[cat]) { const g = new THREE.Group(); g.name = cat; W.scene.add(g); W.groups[cat] = g; }
   return W.groups[cat];
@@ -180,17 +182,18 @@ export function soft(color, opacity, o = {}) {
    soma, neurites and spines join into one continuous membrane. */
 export function membraneMat(color, o = {}) {
   const sub = o.sub || [], n = sub.length;
+  const volt = o.pulse ? 0 : o.volt ?? -1; // membrane-potential glow: 0 axon, 1 dendrites (by distance from soma), 2 soma
   const m = new THREE.MeshStandardMaterial({ color: tone(color), roughness: 0.62, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity: o.opacity ?? 0.3, side: THREE.DoubleSide, depthWrite: false, vertexColors: !!o.vertexColors });
   m.onBeforeCompile = (sh) => {
     if (n) { sh.uniforms.uSA = { value: sub.map(s => new THREE.Vector4(s.a.x, s.a.y, s.a.z, s.ra)) }; sh.uniforms.uSB = { value: sub.map(s => new THREE.Vector4(s.b.x, s.b.y, s.b.z, s.rb)) }; }
     if (o.ell) { sh.uniforms.uEC = { value: o.ell.c }; sh.uniforms.uER = { value: o.ell.r }; }
-    if (o.pulse) sh.uniforms.uAP = W.uAP;
+    if (volt >= 0) { sh.uniforms.uVT = { value: W.vTex }; sh.uniforms.uVL = { value: o.vlen || 100 }; sh.uniforms.uVS = W.vSoma; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vU;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix*vec4(transformed,1.0)).xyz; vU = uv.x;');
     let head = 'varying vec3 vW; varying float vU;\n';
     if (n) head += `uniform vec4 uSA[${n}]; uniform vec4 uSB[${n}];\n`;
     if (o.ell) head += 'uniform vec3 uEC; uniform vec3 uER;\n';
-    if (o.pulse) head += 'uniform float uAP;\n';
+    if (volt >= 0) head += 'uniform sampler2D uVT; uniform float uVL; uniform float uVS;\n';
     let cut = '';
     if (n) cut += `for(int i=0;i<${n};i++){ vec3 ab=uSB[i].xyz-uSA[i].xyz; float l2=dot(ab,ab); float t=l2>1e-8?clamp(dot(vW-uSA[i].xyz,ab)/l2,0.,1.):0.; if(length(vW-(uSA[i].xyz+ab*t))<mix(uSA[i].w,uSB[i].w,t)) discard; }\n`;
     if (o.ell) cut += 'vec3 qe=(vW-uEC)/uER; if(dot(qe,qe)<1.0) discard;\n';
@@ -200,13 +203,15 @@ export function membraneMat(color, o = {}) {
       float dd = length(vViewPosition); float kk = 1.0 - smoothstep(0.08, 0.9, dd);
       vec3 ff = fract(vW*70.0)-0.5; float dots = smoothstep(0.48,0.18,length(ff));
       gl_FragColor.rgb *= 1.0 + kk*(dots*1.1-0.35); gl_FragColor.a = mix(gl_FragColor.a, 0.9, kk*dots*0.55);
-      ${o.pulse ? 'float ap = exp(-pow((vU-uAP)/1.6,2.0)); gl_FragColor.rgb += vec3(0.5,0.9,1.0)*ap*1.6; gl_FragColor.a = min(1.0, gl_FragColor.a+ap*0.5);' : ''}
+      ${volt >= 0 ? `float vm = ${volt === 2 ? 'uVS' : `texture2D(uVT, vec2(clamp(vU/uVL, 0.002, 0.998), ${volt ? '0.75' : '0.25'})).r`};
+      float dep = smoothstep(0.2, 0.72, vm), hyp = smoothstep(0.165, 0.09, vm);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0,0.55,0.16), dep*0.7) + vec3(0.5,0.22,0.03)*dep + vec3(0.05,0.12,0.5)*hyp*0.4; gl_FragColor.a = min(1.0, gl_FragColor.a + dep*0.1 + hyp*0.05);` : ''}
     `;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + head)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + cut)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + tail);
   };
-  m.customProgramCacheKey = () => 'mem' + n + (o.ell ? 'e' : '') + (o.pulse ? 'p' : '') + (o.vertexColors ? 'v' : '');
+  m.customProgramCacheKey = () => 'mem' + n + (o.ell ? 'e' : '') + 'v' + volt + '_' + (o.vlen || 0) + (o.vertexColors ? 'v' : '');
   return m;
 }
 
