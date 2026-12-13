@@ -28,7 +28,7 @@
 </aside>
 
 <aside id="atlas" hidden></aside>
-<aside id="rheo"><div id="rheoBody"></div><label class="tg"><input id="tDrag" type="checkbox" checked> Microbot feels the local viscosity</label></aside>
+<aside id="rheo"><div id="rheoBody"></div><div class="src">Molecules move by overdamped Brownian dynamics (Reynolds number ~10⁻⁸: no inertia, nothing coasts). Step size follows Stokes–Einstein for each molecule's radius and this compartment's viscosity; tumbling scales as 1/r³. Shown about 2.5 million × slower than real.</div><label class="tg"><input id="tDrag" type="checkbox" checked> Microbot feels the local viscosity</label></aside>
 <aside id="spike">
   <div class="sT">Membrane biophysics · Hodgkin–Huxley cable model, running live</div>
   <canvas id="scope" width="372" height="292"></canvas>
@@ -65,6 +65,7 @@
   <label>Speed <input id="speed" type="range" min="0" max="1" step="0.001" value="0.5"><span id="speedv"></span></label>
   <label><input id="tLabels" type="checkbox" checked> Labels</label>
   <label><input id="tCrowd" type="checkbox" checked> Crowd</label>
+  <label title="See-through glass membranes instead of solid ones (reloads)"><input id="tXray" type="checkbox"> X-ray</label>
   <label title="Ambient occlusion, bloom, anti-aliasing"><input id="tFx" type="checkbox" checked> Effects</label>
   <label>Cell <select id="cell" title="Which neuron the model is built as (reloads)"><option value="pyr">Cortical pyramidal</option><option value="da">Dopamine (substantia nigra)</option></select></label>
   <label>Detail <select id="qual"><option value="0.4">Low</option><option value="0.7">Medium</option><option value="1">High</option></select></label>

@@ -56,6 +56,8 @@ function colourTranscripts() {
   }
   pts.material.needsUpdate = true; col.needsUpdate = true; void pos;
 }
+// a gene drawn from the measured soma (or neurite) transcript abundances
+export function randomGene(soma) { if (!pts) return null; const i = soma ? Math.floor(Math.random() * NS) : NS + Math.floor(Math.random() * ND); return pts.userData.names[gidx[i]]; }
 export function setTranscriptsVisible(v) { if (pts) pts.visible = v; }
 
 // ---------- panel

@@ -49,7 +49,7 @@ export function buildMorphology(rng) {
       B.d0 = s; { const g = capTube(B, 14, B.s0), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) + s); GEO.dend.push(g); }
     }
   }
-  W.dendMat = membraneMat(0x58c4dd, { opacity: 0.27, ell: ELL, sub: branchRoots, volt: 1, vlen: 70 });
+  W.dendMat = membraneMat(0x58c4dd, { opacity: 0.27, ell: ELL, sub: branchRoots, volt: 1, vlen: 70, cut: [3.5, 45] });
   add(new THREE.Mesh(mergeRaw(GEO.dend), W.dendMat), 'dendrite');
   { const a = dends[0].at(22); site('dendrite', a.p.clone().addScaledVector(a.n, 7), a.p, W.DA ? 'Primary dendrite' : 'Apical dendrite', 40); tour('Inside a dendrite', dends[0].at(13).p, dends[0].at(20).p, 'Microtubule tracks, smooth ER, mitochondria — and spines branching off on all sides.'); }
   // axon
@@ -57,11 +57,11 @@ export function buildMorphology(rng) {
   W.axon = { path: ax, len: ax.len, ais: [7.5, 20], internodes: W.DA ? [] : [[22, 42], [44, 64], [66, 86]] };
   // cilium
   const ci = primary('cilium', V3(.55, .55, -.63), 9, () => 0.3, 'Primary cilium', 0.05); W.cilium = ci;
-  add(new THREE.Mesh(capTube(ci, 12, 0, .3), membraneMat(0xa3e635, { opacity: .3, ell: ELL })), 'cilium');
+  add(new THREE.Mesh(capTube(ci, 12, 0, .3), membraneMat(0xa3e635, { opacity: .3, ell: ELL, cut: null })), 'cilium');
   for (let i = 0; i < 40; i++) { const o = ci.off(rng.range(ci.sx + .3, ci.len - .3), rng() * TAU, -1); put('gpcr', o.p, qFromY(o.nrm, rng() * TAU)); }
   // soma membrane
   const sg = new THREE.SphereGeometry(1, 96, 64); sg.scale(W.soma.r.x, W.soma.r.y, W.soma.r.z); sg.computeVertexNormals();
-  add(new THREE.Mesh(sg, membraneMat(0x4aa8ff, { opacity: 0.2, sub: roots, volt: 2 })), 'soma');
+  add(new THREE.Mesh(sg, membraneMat(0x4aa8ff, { opacity: 0.2, sub: roots, volt: 2, cut: [9, 130] })), 'soma');
   site('soma', V3(6, 6, 30), V3(0, 0, 0), 'Soma (cell body)', 70);
 }
 
@@ -181,7 +181,7 @@ export function buildNeurites(rng) {
   });
   // ---------- axon
   const ax = W.axon.path, AL = ax.len, AX = W.axon;
-  const axMat = membraneMat(0x7dd3fc, { opacity: .3, ell: ELL, pulse: true, vlen: AL });
+  const axMat = membraneMat(0x7dd3fc, { opacity: .3, ell: ELL, pulse: true, vlen: AL, cut: [.3, 40] });
   add(new THREE.Mesh(ax.tube(18, 0, AL), axMat), 'axon');
   const inMy = (s) => AX.internodes.some(n => s > n[0] && s < n[1]);
   const E = ax.at(AL).p, Et = ax.at(AL).t, En = ax.at(AL).n, Eb = ax.at(AL).b;

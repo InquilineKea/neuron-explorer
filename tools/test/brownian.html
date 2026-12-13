@@ -1,0 +1,20 @@
+<script type="importmap">{"imports":{"three":"../../vendor/three.module.min.js","three/addons/":"../../vendor/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { steps, gauss, buildMRNA, updateMRNA, TS } from '../../src/brownian.js';
+import { RHEO, diffusion } from '../../src/rheology.js';
+import { NM } from '../../src/proteins.js';
+const R = RHEO.soma, dt = 1 / 60, out = [];
+for (const [n, r] of [['GFP', 2.4], ['ribosome', 13]]) {
+  const s = steps(r, R, dt); let x = 0, y = 0, z = 0, msd = 0; const N = 4000, T = 60;
+  for (let k = 0; k < N; k++) { x = y = z = 0; for (let t = 0; t < T; t++) { x += gauss() * s.x; y += gauss() * s.x; z += gauss() * s.x; } msd += x * x + y * y + z * z; }
+  const Dfit = msd / N / (6 * T * dt * TS) / (NM * 1000) ** 2;
+  out.push(`${n}: step ${(s.x / NM).toFixed(2)} nm/frame, turn ${s.th.toFixed(3)} rad/frame, D from MSD ${Dfit.toFixed(2)} vs model ${diffusion(r, R).d.toFixed(2)} um2/s`);
+}
+const scene = new THREE.Scene(), pick = []; buildMRNA(scene, 10, 1.3, new THREE.SphereGeometry(13 * NM), new THREE.MeshBasicMaterial(), pick);
+const ch = pick[0].userData.chains, cam = new THREE.Vector3(.6, .6, .6);
+for (let t = 0; t < 600; t++) updateMRNA(dt, R, 1, cam, 1.3, () => true);
+let mn = 1e9, mx = 0, bad = 0; for (const c of ch) for (let i = 0; i < 43; i++) { const l = Math.hypot(c.x[i * 3 + 3] - c.x[i * 3], c.x[i * 3 + 4] - c.x[i * 3 + 1], c.x[i * 3 + 5] - c.x[i * 3 + 2]) / NM; mn = Math.min(mn, l); mx = Math.max(mx, l); if (!isFinite(l)) bad++; }
+out.push(`mRNA bonds after 600 steps: ${mn.toFixed(2)}..${mx.toFixed(2)} nm (target 6), NaN ${bad}, drawn beads ${pick[0].count}, ribosomes ${pick[1].count}`);
+console.log(out.join(' | '));
+</script>

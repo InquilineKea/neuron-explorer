@@ -11,8 +11,9 @@ import { N8AOPass } from 'n8ao';
 import { RHEO, rheoFor, rheoCard, rheoPanel } from './rheology.js';
 import { buildExtras, updateExtras } from './extras.js';
 import { buildMore } from './dopamine.js';
+import { steps, gauss, tumble, buildMRNA, updateMRNA, setGenes, chainOf } from './brownian.js';
 import { buildSpike, updateSpike, fire, setAuto } from './spike.js';
-import { initAtlas, cardExtra, selectGene, showGhost } from './atlas.js';
+import { initAtlas, cardExtra, selectGene, showGhost, randomGene } from './atlas.js';
 import { buildOrganelles, finishMitos } from './organelles.js';
 import { buildMorphology, buildNeurites, buildTraffic, updateTraffic, MT_R } from './neuron.js';
 
@@ -82,7 +83,7 @@ if (url.get('ao') === '0') aoPass.configuration.intensity = 0; if (url.get('bloo
 let fxOn = url.get('fx') !== '0' && localStorage.getItem('neFX') !== '0';
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
-  grade.uniforms.resolution.value.set(1 / (w * PR), 1 / (h * PR)); dof.uniforms.uPx.value.set(1 / w, 1 / h); dof.uniforms.uMax.value = Math.max(5, h / 95); dof.uniforms.tDepth.value = aoPass.beautyRenderTarget.depthTexture; camera.aspect = w / h; camera.updateProjectionMatrix();
+  grade.uniforms.resolution.value.set(1 / (w * PR), 1 / (h * PR)); W.uRes.value.set(w * PR, h * PR); dof.uniforms.uPx.value.set(1 / w, 1 / h); dof.uniforms.uMax.value = Math.max(5, h / 95); dof.uniforms.tDepth.value = aoPass.beautyRenderTarget.depthTexture; camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -108,11 +109,12 @@ function buildCrowd() {
       for (const m of [mesh, lo]) if (m) { m.frustumCulled = false; m.boundingSphere = new THREE.Sphere(V3(), 1e4); m.userData.id = id; m.visible = false; scene.add(m); }
       const off = new Float32Array(n * 3), q = [], ph = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) { off[i * 3] = rng() * BOX; off[i * 3 + 1] = rng() * BOX; off[i * 3 + 2] = rng() * BOX; q.push(rng.quat()); ph[i * 3] = rng() * TAU; ph[i * 3 + 1] = rng() * TAU; ph[i * 3 + 2] = .3 + rng(); }
-      crowd[lvl].push({ id, mesh, lo, n, off, q, ph, sz: clamp(Math.pow(2.4 / (geo.boundingSphere.radius / NM * .7), .8), .2, 2.2) }); W.stats.molecules += n;
+      crowd[lvl].push({ id, mesh, lo, n, off, q, ph, rNm: Math.max(1.2, geo.boundingSphere.radius / NM * .7), sz: clamp(Math.pow(2.4 / (geo.boundingSphere.radius / NM * .7), .8), .2, 2.2) }); W.stats.molecules += n;
     }
   };
   mk(CYTO, 1, 2600 * W.Q); mk(NUCL, 2, 2200 * W.Q);
   W.stats.kinds += CYTO.length + NUCL.length;
+  buildMRNA(scene, Math.round(110 * Math.min(1.3, W.Q + .3)), BOX, PGEO[INFO.polysome.g], matFor('polysome'), W.pick);
   // ions & metabolites
   const n = 1400, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), pal = [[.75, .55, 1], [1, .9, .4], [.45, 1, .55], [.6, .85, 1]];
   for (let i = 0; i < n; i++) { const c = pal[i % 4]; col.set(c, i * 3); }
@@ -131,15 +133,17 @@ function keeper(loc) {
   const { sph, cap } = loc;
   return (p) => ((sph && p.distanceToSquared(sph.c) < sph.r * sph.r) || (cap && segDist(p, cap.a, cap.b) < cap.r)) && notMito(p);
 }
-function updateCrowd(loc, t) {
+function updateCrowd(loc, dt, R) {
   const lvl = crowdOn ? loc.crowd : 0, c = camera.position, keep = lvl ? keeper(loc) : null;
   for (const L of [1, 2]) for (const k of crowd[L]) {
     const on = L === lvl || (focus && focus.id === k.id); k.mesh.visible = on; if (k.lo) k.lo.visible = on; if (!on) continue;
-    const { off, ph, q, n, mesh, lo, sz } = k; let nh = 0, nl = 0;
+    const { off, q, n, mesh, lo } = k, st = steps(k.rNm, R, dt), sx = st.x, th = st.th; let nh = 0, nl = 0;
     if (focus && focus.id === k.id) mesh.setMatrixAt(nh++, _m4.compose(focus.pos, q[0], _s.set(1, 1, 1)));
     for (let i = 0; i < n && nh < n; i++) {
-      const j = i * 3, w = ph[j + 2] * sz * 2.2;
-      _p.set(wrap(off[j] + .02 * Math.sin(t * w + ph[j]), c.x), wrap(off[j + 1] + .02 * Math.sin(t * w * 1.3 + ph[j + 1]), c.y), wrap(off[j + 2] + .02 * Math.cos(t * w * .8 + ph[j]), c.z));
+      const j = i * 3;
+      // overdamped Brownian step: no velocity, no memory
+      off[j] = (off[j] + gauss() * sx + BOX) % BOX; off[j + 1] = (off[j + 1] + gauss() * sx + BOX) % BOX; off[j + 2] = (off[j + 2] + gauss() * sx + BOX) % BOX; tumble(q[i], th);
+      _p.set(wrap(off[j], c.x), wrap(off[j + 1], c.y), wrap(off[j + 2], c.z));
       const d = _p.distanceTo(c), sc = L !== lvl ? 0 : clamp((BOX / 2 - d) / .12, 0, 1) * clamp((d - .16) / .14, 0, 1);
       if (sc <= 0 || !keep(_p)) continue;
       _m4.compose(_p, q[i], _s.set(sc, sc, sc));
@@ -147,10 +151,11 @@ function updateCrowd(loc, t) {
     }
     mesh.count = nh; mesh.instanceMatrix.needsUpdate = true; if (lo) { lo.count = nl; lo.instanceMatrix.needsUpdate = true; }
   }
+  updateMRNA(dt, R, lvl, c, BOX, keep || (() => false));
   metab.visible = lvl > 0 || loc.key === 'cleft' || loc.key === 'mito';
   if (metab.visible) {
-    const a = metab.geometry.attributes.position, o = metab.userData.off, ph = metab.userData.ph;
-    for (let i = 0; i < a.count; i++) { const j = i * 3; a.setXYZ(i, wrap(o[j] + .06 * Math.sin(t * 1.7 + ph[j]), c.x), wrap(o[j + 1] + .06 * Math.sin(t * 2.1 + ph[j + 1]), c.y), wrap(o[j + 2] + .06 * Math.sin(t * 1.9 + ph[j + 2]), c.z)); }
+    const a = metab.geometry.attributes.position, o = metab.userData.off, sx = steps(.35, R, dt).x;
+    for (let i = 0; i < a.count; i++) { const j = i * 3; o[j] = (o[j] + gauss() * sx + BOX) % BOX; o[j + 1] = (o[j + 1] + gauss() * sx + BOX) % BOX; o[j + 2] = (o[j + 2] + gauss() * sx + BOX) % BOX; a.setXYZ(i, wrap(o[j], c.x), wrap(o[j + 1], c.y), wrap(o[j + 2], c.z)); }
     a.needsUpdate = true;
   }
 }
@@ -317,9 +322,10 @@ function pick(x, y) {
   const hits = ray.intersectObjects(objs, false); if (!hits.length) return null;
   const solidHit = hits.find(h => h.object.material.depthWrite !== false);
   const h = solidHit && solidHit.distance < Math.max(30, hits[0].distance * 6) ? solidHit : hits[0];
-  return h.object.userData.id;
+  lastHit = h; return h.object.userData.id;
 }
-function clickAt(x, y) { const id = pick(x, y); if (id) showInfo(id, false); }
+let lastHit = null;
+function clickAt(x, y) { const id = pick(x, y); if (!id) return; showInfo(id, false); if (id === 'mrna' && lastHit.object.userData.chains) { const ch = chainOf(lastHit.instanceId); if (ch && ch.gene) $('cardDesc').textContent += ` This chain is drawn as a ${ch.gene} transcript.`; } }
 const labelEls = [];
 function buildLabels() { for (const l of W.labels) { const el = document.createElement('div'); el.className = 'lab'; el.textContent = l.text; el.onclick = () => showInfo(l.id, true); $('labels').append(el); labelEls.push(el); } }
 function updateLabels() {
@@ -340,6 +346,7 @@ $('bFly').onclick = () => endRide(); $('bKin').onclick = () => startRide('kinesi
 window.__cardRefresh = () => { if (selected && !$('card').hidden) $('cardTx').innerHTML = cardExtra(selected); };
 $('cardTx').onclick = (e) => { const g = e.target.closest('.gb'); if (g) selectGene(g.dataset.g); };
 $('bAtlas').onclick = () => { const a = $('atlas'); a.hidden = !a.hidden; if (!a.hidden) $('card').hidden = true; };
+$('tXray').checked = W.XRAY; $('tXray').onchange = (e) => { localStorage.setItem('neXray', e.target.checked ? '1' : '0'); url.delete('xray'); location.search = url.toString(); };
 $('tFx').checked = fxOn; $('tFx').onchange = (e) => { fxOn = e.target.checked; localStorage.setItem('neFX', fxOn ? '1' : '0'); };
 $('bRheo').onclick = () => { const r = $('rheo'); r.hidden = !r.hidden; rheoKey = ''; localStorage.setItem('neRheo', r.hidden ? '0' : '1'); $('bRheo').classList.toggle('on', !r.hidden); };
 $('rheo').hidden = localStorage.getItem('neRheo') !== '1'; $('bRheo').classList.toggle('on', !$('rheo').hidden);
@@ -350,7 +357,7 @@ $('cell').value = W.DA ? 'da' : 'pyr'; $('cell').onchange = (e) => { localStorag
 $('qual').onchange = (e) => { localStorage.setItem('neQ', e.target.value); url.set('q', e.target.value); location.search = url.toString(); };
 $('bAP').onclick = () => fire();
 $('bScope').onclick = () => { const r = $('spike'); r.hidden = !r.hidden; localStorage.setItem('neScope', r.hidden ? '0' : '1'); $('bScope').classList.toggle('on', !r.hidden); };
-$('spike').hidden = localStorage.getItem('neScope') === '0'; $('bScope').classList.toggle('on', !$('spike').hidden);
+$('spike').hidden = url.get('scope') !== '1' && localStorage.getItem('neScope') !== '1'; $('bScope').classList.toggle('on', !$('spike').hidden);
 $('tAuto').onchange = (e) => setAuto(e.target.checked);
 
 const FOGC = { ecs: 0x060a1a, oligo: 0x060a1a, soma: 0x0a2030, nucleus: 0x171233, nucleolus: 0x201038, mito: 0x2a170d, spine: 0x0b2030, bouton: 0x1c1a10, cleft: 0x0d1a14 }, _fogC = new THREE.Color();
@@ -363,7 +370,7 @@ function tick(now) {
   else if (mode === 'ride') rideStep(dt); else flyStep(dt);
   camera.updateMatrixWorld();
   if (frame % 3 === 0 || mode === 'ride') loc = locate(camera.position);
-  updateExtras(dt, t); updateTraffic(dt); rh = rheoFor(loc); crowdT += dt * rh.motion; updateCrowd(loc, crowdT); updateSparks(dt);
+  W.uOpen.value = mode === 'ride' ? 1 : 0; updateExtras(dt, t); updateTraffic(dt); rh = rheoFor(loc); updateCrowd(loc, dt, rh); if (frame % 120 === 5) setGenes(() => randomGene(loc.key === 'soma')); updateSparks(dt);
   // action potential: travels the axon every few seconds
   updateSpike(dt, !$('spike').hidden);
   bot.userData.tail.rotation.z = t * 14;

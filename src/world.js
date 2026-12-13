@@ -134,10 +134,32 @@ export function tone(c, k = 1) {
   const s = Math.min(_hsl.s, 0.2 + 0.42 * _hsl.s) * k, l = 0.2 + 0.62 * _hsl.l;
   return col.setHSL(_hsl.h, s, l);
 }
+/* Solid look: membranes are opaque, lit surfaces. So you can still see inside, the wall facing you opens a round
+   window in the middle of the view while you are at a middle distance (cut = [min, max] in µm); close up it is a
+   solid surface carrying its proteins, far away it is a solid cell. ?xray=1 restores the old glass shells. */
+W.XRAY = new URLSearchParams(location.search).get('xray') === '1' || (new URLSearchParams(location.search).get('xray') === null && localStorage.getItem('neXray') === '1');
+W.uRes = { value: new THREE.Vector2(1400, 850) };
+W.uOpen = { value: 0 }; // 1 while riding a motor: the window stays open even right at the membrane
+const CUTHEAD = 'uniform vec2 uRes; uniform float uOpen; float cutEdge = 0.0;\n';
+const cutCode = (c) => c ? cutBody(c) : cutBody([0, 1e6], true);
+const cutBody = (c, rideOnly) => `{ float cd = length(vViewPosition); vec2 sc = gl_FragCoord.xy / uRes - 0.5; sc.x *= uRes.x / uRes.y; float rr = length(sc);
+  float R = 0.4 * max(uOpen, ${rideOnly ? '0.0' : '1.0'} * smoothstep(${(c[0] * .6).toFixed(3)}, ${c[0].toFixed(3)}, cd)) * (1.0 - smoothstep(${(c[1] * .75).toFixed(3)}, ${c[1].toFixed(3)}, cd));
+  if (gl_FrontFacing || uOpen > 0.5) { if (rr < R) discard; cutEdge = R > 0.02 ? smoothstep(R + 0.014, R + 0.002, rr) : 0.0; } }\n`;
+const CUTTAIL = 'if (!gl_FrontFacing) gl_FragColor.rgb *= 0.62; gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.5 + vec3(0.42, 0.38, 0.33), cutEdge);\n';
+function solidify(m, sh, cut) {
+  sh.uniforms.uRes = W.uRes; sh.uniforms.uOpen = W.uOpen;
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + CUTHEAD)
+    .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + cutCode(cut))
+    .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + CUTTAIL);
+}
+const makeSolid = (m) => { m.transparent = false; m.depthWrite = true; m.opacity = 1; m.side = THREE.DoubleSide; m.envMapIntensity = 0.3; m.roughness = Math.max(m.roughness, 0.7); return m; };
+
 /* Organic micro-relief: two octaves of analytic wave noise in world space bend the shading normal, so
    membranes, filaments and cell bodies read as soft, slightly pebbled biological surfaces instead of plastic. */
-export function organic(m, amp = 0.5, freq = 9) {
+export function organic(m, amp = 0.5, freq = 9, cut = null, shell = false) {
+  if (shell) makeSolid(m);
   m.onBeforeCompile = (sh) => {
+    if (shell) solidify(m, sh, cut);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -168,14 +190,17 @@ export function organic(m, amp = 0.5, freq = 9) {
         }`);
     if (m.transparent && !m.depthWrite) sh.fragmentShader = '#define ORG_SHELL\n' + sh.fragmentShader;
   };
-  m.customProgramCacheKey = () => 'org' + amp + '_' + freq + (m.transparent && !m.depthWrite);
+  m.customProgramCacheKey = () => 'org' + amp + '_' + freq + (m.transparent && !m.depthWrite) + (shell ? 's' + (cut || '') : '');
   return m;
 }
 export function solid(color, o = {}) {
   return organic(new THREE.MeshStandardMaterial(Object.assign({ color: tone(color), roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, vertexColors: false }, o)), 0.45, 14);
 }
 export function soft(color, opacity, o = {}) {
-  return organic(new THREE.MeshStandardMaterial(Object.assign({ color: tone(color), roughness: 0.5, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o)), 0.6, 7);
+  const cut = o.cut; delete o.cut;
+  const shell = !W.XRAY && opacity >= 0.2 && cut !== false;
+  const m = new THREE.MeshStandardMaterial(Object.assign({ color: tone(color), roughness: 0.5, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o));
+  return organic(m, 0.6, 7, shell ? cut || [1.4, 13] : null, shell);
 }
 /* Lipid-bilayer material: translucent with fresnel rim, close-up lipid grain,
    and per-pixel CSG ("sub" cones are cut out; "ell" cuts everything inside the soma ellipsoid) so that
@@ -184,6 +209,7 @@ export function membraneMat(color, o = {}) {
   const sub = o.sub || [], n = sub.length;
   const volt = o.pulse ? 0 : o.volt ?? -1; // membrane-potential glow: 0 axon, 1 dendrites (by distance from soma), 2 soma
   const m = new THREE.MeshStandardMaterial({ color: tone(color), roughness: 0.62, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity: o.opacity ?? 0.3, side: THREE.DoubleSide, depthWrite: false, vertexColors: !!o.vertexColors });
+  const shell = !W.XRAY; if (shell) makeSolid(m);
   m.onBeforeCompile = (sh) => {
     if (n) { sh.uniforms.uSA = { value: sub.map(s => new THREE.Vector4(s.a.x, s.a.y, s.a.z, s.ra)) }; sh.uniforms.uSB = { value: sub.map(s => new THREE.Vector4(s.b.x, s.b.y, s.b.z, s.rb)) }; }
     if (o.ell) { sh.uniforms.uEC = { value: o.ell.c }; sh.uniforms.uER = { value: o.ell.r }; }
@@ -205,13 +231,14 @@ export function membraneMat(color, o = {}) {
       gl_FragColor.rgb *= 1.0 + kk*(dots*1.1-0.35); gl_FragColor.a = mix(gl_FragColor.a, 0.9, kk*dots*0.55);
       ${volt >= 0 ? `float vm = ${volt === 2 ? 'uVS' : `texture2D(uVT, vec2(clamp(vU/uVL, 0.002, 0.998), ${volt ? '0.75' : '0.25'})).r`};
       float dep = smoothstep(0.2, 0.72, vm), hyp = smoothstep(0.165, 0.09, vm);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0,0.55,0.16), dep*0.7) + vec3(0.5,0.22,0.03)*dep + vec3(0.05,0.12,0.5)*hyp*0.4; gl_FragColor.a = min(1.0, gl_FragColor.a + dep*0.1 + hyp*0.05);` : ''}
+      float dp = smoothstep(0.3, 0.75, vm); gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0,0.6,0.2), dp*0.55) + vec3(0.45,0.2,0.03)*dp*dp + vec3(0.03,0.08,0.35)*hyp*0.4; gl_FragColor.a = min(1.0, gl_FragColor.a + dep*0.1 + hyp*0.05);` : ''}
     `;
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + head)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + cut)
       .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n' + tail);
+    if (shell) solidify(m, sh, o.cut === undefined ? [1.2, 10] : o.cut);
   };
-  m.customProgramCacheKey = () => 'mem' + n + (o.ell ? 'e' : '') + 'v' + volt + '_' + (o.vlen || 0) + (o.vertexColors ? 'v' : '');
+  m.customProgramCacheKey = () => 'mem' + (shell ? 's' + (o.cut === undefined ? '' : o.cut) : '') + n + (o.ell ? 'e' : '') + 'v' + volt + '_' + (o.vlen || 0) + (o.vertexColors ? 'v' : '');
   return m;
 }
 
