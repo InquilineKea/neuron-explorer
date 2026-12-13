@@ -12,6 +12,7 @@ import { RHEO, rheoFor, rheoCard, rheoPanel } from './rheology.js';
 import { buildExtras, updateExtras } from './extras.js';
 import { buildMore } from './dopamine.js';
 import { initProteome, protCard } from './proteome.js';
+import { initMol, openMol } from './molview.js';
 import { steps, gauss, tumble, buildMRNA, updateMRNA, setGenes, chainOf } from './brownian.js';
 import { buildSpike, updateSpike, fire, setAuto } from './spike.js';
 import { initAtlas, cardExtra, selectGene, showGhost, randomGene } from './atlas.js';
@@ -295,7 +296,7 @@ function showInfo(id, fly) {
   const i = INFO[id]; if (!i) return; selected = id;
   $('card').hidden = false; $('cardCat').textContent = i.c; $('cardName').textContent = i.n; $('cardDesc').textContent = i.d || '';
   $('cardFacts').innerHTML = ''; for (const f of i.f || []) { const li = document.createElement('li'); li.textContent = f; $('cardFacts').append(li); }
-  $('cardTx').innerHTML = cardExtra(id) + protCard(id) + (i.g && PGEO[i.g] && !['sph', 'blob', 'ring', 'rbc'].includes(i.g) ? rheoCard(PGEO[i.g].boundingSphere.radius / NM * .7, i.c, rh) : '') + (STRUCT[i.g] ? `<div class="tx"><small>Shape: molecular surface computed from PDB ${STRUCT[i.g].pdb} (${STRUCT[i.g].atoms.toLocaleString()} atoms)</small></div>` : ''); $('atlas').hidden = true;
+  $('cardTx').innerHTML = cardExtra(id) + protCard(id) + (i.g && PGEO[i.g] && !['sph', 'blob', 'ring', 'rbc'].includes(i.g) ? rheoCard(PGEO[i.g].boundingSphere.radius / NM * .7, i.c, rh) : '') + (STRUCT[i.g] ? `<div class="tx"><small>Shape: molecular surface computed from PDB ${STRUCT[i.g].pdb} (${STRUCT[i.g].atoms.toLocaleString()} atoms)</small><br><button class="molBtn" data-pdb="${STRUCT[i.g].pdb.split(',')[0]}" data-name="${i.n.replace(/"/g, '')}">Open real structure in Mol*</button></div>` : ''); $('atlas').hidden = true;
   $('cardGo').hidden = !(W.sites[id] || isCrowd(id)); if (fly) goTo(id);
   const m = matFor(id); if (m.emissive && !i.em) { m.emissive.set(0xffffff); m.emissiveIntensity = .5; setTimeout(() => { m.emissiveIntensity = 0; m.emissive.set(0); }, 900); }
 }
@@ -401,6 +402,7 @@ async function start() {
   console.log('built', JSON.stringify(W.stats), JSON.stringify(renderer.info.memory), 'spines', W.spines.length, 'boutons', W.boutons.length, 'mitos', W.mitos.length, 'tour', W.tour.length, 'missing', Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k) && !['mito_inner', 'metabolites'].includes(k)).join(','));
   camera.position.set(20, 12, 38); camera.lookAt(4, 3, 0); setLook(camera.quaternion); syncSpeed();
   $('loading').hidden = true;
+  initMol(); if (url.get('mol')) { $('help').hidden = true; openMol(url.get('mol'), 'Test'); }
   if (url.get('view')) { $('help').hidden = true; const v = url.get('view').split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3] || 0, v[4] || 0, v[5] || 0); setLook(camera.quaternion); }
   if (url.get('prot') || url.get('atlas')) $('help').hidden = true;
   if (url.get('site')) { $('help').hidden = true; const s = W.sites[url.get('site')]; if (isCrowd(url.get('site'))) { goTo(url.get('site')); tween.t = 1; } else if (s) { camera.position.copy(s.pos); camera.lookAt(s.look); setLook(camera.quaternion); } }
