@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neuron Explorer — inside a living nerve cell</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="labels"></div>
+<div id="reticle"></div>
+<div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Assembling a neuron, molecule by molecule…</p><div class="bar"><i></i></div></div></div>
+
+<header id="hud">
+  <div class="title">NEURON EXPLORER</div>
+  <div id="where">—</div>
+  <div id="sub"></div>
+</header>
+
+<aside id="left">
+  <input id="search" placeholder="Search 180+ structures: kinesin, PSD-95, Golgi…" autocomplete="off">
+  <div id="list"></div>
+</aside>
+
+<aside id="card" hidden>
+  <button id="cardClose" title="Close">×</button>
+  <div id="cardCat"></div>
+  <h2 id="cardName"></h2>
+  <p id="cardDesc"></p>
+  <ul id="cardFacts"></ul>
+  <button id="cardGo">Fly there</button>
+</aside>
+
+<div id="tourbox" hidden>
+  <button id="tourPrev">◀</button>
+  <div><b id="tourName"></b><span id="tourBlurb"></span></div>
+  <button id="tourNext">▶</button>
+  <button id="tourEnd" title="End tour">×</button>
+</div>
+
+<footer id="bar">
+  <button id="bFly" class="on" title="Free-flying microbot">Microbot</button>
+  <button id="bKin" title="Walk to the axon terminal on a microtubule">Ride kinesin →</button>
+  <button id="bDyn" title="Walk back to the soma">← Ride dynein</button>
+  <button id="bTour">Guided tour</button>
+  <button id="bAP" title="Fire an action potential down the axon">Fire spike</button>
+  <label>Speed <input id="speed" type="range" min="0" max="1" step="0.001" value="0.5"><span id="speedv"></span></label>
+  <label><input id="tLabels" type="checkbox" checked> Labels</label>
+  <label><input id="tCrowd" type="checkbox" checked> Crowding</label>
+  <label>Detail <select id="qual"><option value="0.4">Low</option><option value="0.7">Medium</option><option value="1">High</option></select></label>
+  <button id="bHelp">?</button>
+  <span id="fps"></span>
+</footer>
+
+<div id="help" hidden>
+  <div>
+    <h2>How to explore</h2>
+    <p><b>Drag</b> to look · <b>W A S D</b> to fly · <b>Space / C</b> up / down · <b>Shift</b> boost · <b>Scroll</b> to change speed · <b>Click</b> anything to identify it.</p>
+    <p><b>Ride kinesin</b> puts you on a kinesin-1 motor walking hand-over-hand along an axonal microtubule from the cell body to a presynaptic terminal. <b>Ride dynein</b> takes the same track home. Slow the speed right down to watch each 8 nm step.</p>
+    <p>The <b>list on the left</b> is an encyclopedia: click any organelle or protein to fly to it. Category checkboxes hide or show whole classes of structure.</p>
+    <p class="dim">Scale: molecules, vesicles, spines and membranes share one scale (a microtubule is 25 nm, a synaptic vesicle 40 nm, a spine head ~0.7 µm). The cell body, dendrites and axon are shortened so the whole neuron fits in one flight; molecule counts are thinned far below real densities and positions are procedurally generated, not from a single dataset.</p>
+    <button id="helpClose">Start exploring</button>
+  </div>
+</div>
+<div id="tip" hidden></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
