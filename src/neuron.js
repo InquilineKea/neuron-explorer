@@ -33,6 +33,7 @@ export function buildMorphology(rng) {
   // dendrites
   const branchRoots = [];
   const defs = [[V3(.05, 1, .05), 62, 1.45, .62, 3, 'Apical dendrite'], [V3(-.85, -.35, .5), 40, 1.0, .5, 1, 'Basal dendrite'], [V3(.1, -.55, .9), 38, 1.0, .5, 1, 'Basal dendrite'], [V3(-.3, -.6, -.85), 40, 1.0, .5, 1, 'Basal dendrite'], [V3(-.9, .35, -.45), 36, .95, .5, 1, 'Basal dendrite']];
+  if (W.DA) defs.splice(0, defs.length, [V3(.25, 1, .1), 68, 1.5, .72, 1, 'Dendrite'], [V3(-.9, -.15, .45), 60, 1.35, .68, 1, 'Dendrite'], [V3(.05, -.7, .8), 52, 1.25, .62, 0, 'Dendrite (to pars reticulata)'], [V3(-.35, -.45, -.85), 56, 1.3, .65, 1, 'Dendrite']);
   for (const [dir, len, r0, r1, nb, label] of defs) {
     const P = primary('dendrite', dir, len, (s) => r1 + (r0 - r1) * Math.exp(-s / len * 3) + 0.7 * Math.exp(-s / 2.5), label, 0.2);
     P.s0 = 0; dends.push(P); GEO.dend.push(capTube(P, 18, 0));
@@ -48,10 +49,10 @@ export function buildMorphology(rng) {
   }
   W.dendMat = membraneMat(0x58c4dd, { opacity: 0.27, ell: ELL, sub: branchRoots });
   add(new THREE.Mesh(mergeRaw(GEO.dend), W.dendMat), 'dendrite');
-  { const a = dends[0].at(22); site('dendrite', a.p.clone().addScaledVector(a.n, 7), a.p, 'Apical dendrite', 40); tour('Inside a dendrite', dends[0].at(13).p, dends[0].at(20).p, 'Microtubule tracks, smooth ER, mitochondria — and spines branching off on all sides.'); }
+  { const a = dends[0].at(22); site('dendrite', a.p.clone().addScaledVector(a.n, 7), a.p, W.DA ? 'Primary dendrite' : 'Apical dendrite', 40); tour('Inside a dendrite', dends[0].at(13).p, dends[0].at(20).p, 'Microtubule tracks, smooth ER, mitochondria — and spines branching off on all sides.'); }
   // axon
   const ax = primary('axon', V3(1, -.25, .1), 100, (s) => 0.55 + 2.0 * Math.exp(-s / 2.6), 'Axon', 0.1);
-  W.axon = { path: ax, len: ax.len, ais: [7.5, 20], internodes: [[22, 42], [44, 64], [66, 86]] };
+  W.axon = { path: ax, len: ax.len, ais: [7.5, 20], internodes: W.DA ? [] : [[22, 42], [44, 64], [66, 86]] };
   // cilium
   const ci = primary('cilium', V3(.55, .55, -.63), 9, () => 0.3, 'Primary cilium', 0.05); W.cilium = ci;
   add(new THREE.Mesh(capTube(ci, 12, 0, .3), membraneMat(0xa3e635, { opacity: .3, ell: ELL })), 'cilium');
@@ -171,7 +172,7 @@ export function buildNeurites(rng) {
     for (let s = s0 + 3; s < D.len - 5; s += rng.range(9, 14)) { const a = rng() * TAU; mito(D.off(s, a, -.4).p, D.off(s + rng.range(2, 3.4), a + .3, -.4).p, Math.min(.3, D.at(s).r * .34), false, rng); }
     for (let s = s0; s < D.len - .5; s += .16 / Q) { const o = D.off(s, rng() * TAU, -1); put(rng.pick(['nka', 'nka', 'kv', 'kv', 'gpcr', 'cav1', 'pmca', 'glut3', 'trkb', 'ncam', 'k2p', 'ncx', 'integrin']), o.p, qFromY(o.nrm, rng() * TAU)); }
     for (let s = s0 + 4; s < D.len - 3; s += rng.range(7, 12)) put('rna_granule', D.off(s, rng() * TAU, -.5).p, rng.quat(), rng.range(.13, .2));
-    for (let s = s0 + .6; s < D.len - .8; s += rng.range(1.9, 2.9)) {
+    for (let s = s0 + .6; s < D.len - .8; s += rng.range(1.9, 2.9) * (W.DA ? 4.5 : 1)) {
       ang += 2.4; const o = D.off(s, ang, -1), u = rng(), sp = makeSpine(u < .56 ? 'mushroom' : u < .8 ? 'thin' : u < .92 ? 'stubby' : 'filopodium', o.p.clone().addScaledVector(o.nrm, -.02), o.nrm, rng.range(1.55, 2.3), rng, { hero: di === 0 && heroes < 3 && s > 12 && u < .56 });
       if (sp && sp.hero) heroes++;
     }
@@ -234,8 +235,8 @@ export function buildNeurites(rng) {
     }
     for (let s = s0 + 5; s < s1 - 4; s += 9) mito(ax.off(s, s, -.35).p, ax.off(s + 2.2, s + .2, -.35).p, .2, false, rng);
   });
-  add(new THREE.Mesh(mergeRaw(GEO.myelin), soft(0xf5e6b8, .34, { roughness: .35 })), 'myelin');
-  { const a = ax.at(32); site('myelin', a.p.clone().addScaledVector(a.n, 5), a.p, 'Myelin sheath', 24); }
+  if (GEO.myelin.length) { add(new THREE.Mesh(mergeRaw(GEO.myelin), soft(0xf5e6b8, .34, { roughness: .35 })), 'myelin');
+  { const a = ax.at(32); site('myelin', a.p.clone().addScaledVector(a.n, 5), a.p, 'Myelin sheath', 24); } }
   for (let i = 0; i < 260 * Q; i++) { const o = ax.off(rng.range(87, AL - .5), rng() * TAU, -1); put(rng.pick(['nav', 'kv', 'nka', 'nka', 'gpcr', 'ncam']), o.p, qFromY(o.nrm, rng() * TAU)); }
   // oligodendrocyte and neighbouring axons
   { const m = ax.at(54), oc = m.p.clone().addScaledVector(m.n, 8).addScaledVector(m.b, 4); W.oligo = { c: oc, r: 2.3 };

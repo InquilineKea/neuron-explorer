@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { INFO } from './data.js';
+import { INFO, DA } from './data.js';
 
 export const TAU = Math.PI * 2;
 export const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -25,7 +25,7 @@ export const W = {
   soma: { c: V3(0, 0, 0), r: V3(11, 12.5, 11) },
   nuc: { c: V3(0, 1, 0), r: 4.8 },
   nucleolus: { c: V3(1.3, 1.8, -0.9), r: 1.35 },
-  axon: null, cilium: null, oligo: null, uAP: { value: -10 },
+  DA, axon: null, cilium: null, oligo: null, uAP: { value: -10 },
 };
 
 export function toCol(c) {
@@ -124,6 +124,14 @@ export function site(id, pos, look, label, range = 14) {
 export function tour(name, pos, look, blurb) { W.tour.push({ name, pos: pos.clone(), look: look.clone(), blurb }); }
 
 // ---------- materials ----------
+/* One art direction for everything: pull every colour toward a muted, slightly warm "watercolour" palette
+   (à la Goodsell) so 180 kinds of thing read as one scene instead of a bag of sweets. */
+const _hsl = { h: 0, s: 0, l: 0 };
+export function tone(c, k = 1) {
+  const col = new THREE.Color(c); col.getHSL(_hsl);
+  const s = Math.min(_hsl.s, 0.2 + 0.42 * _hsl.s) * k, l = 0.2 + 0.62 * _hsl.l;
+  return col.setHSL(_hsl.h, s, l);
+}
 /* Organic micro-relief: two octaves of analytic wave noise in world space bend the shading normal, so
    membranes, filaments and cell bodies read as soft, slightly pebbled biological surfaces instead of plastic. */
 export function organic(m, amp = 0.5, freq = 9) {
@@ -146,23 +154,33 @@ export function organic(m, amp = 0.5, freq = 9) {
           float k1 = clamp(1.4 - fw * 0.9, 0.0, 1.0), k2 = clamp(1.4 - fw * 3.6, 0.0, 1.0);
           vec3 g = wgrad(P) * k1 + 0.55 * wgrad(P * 4.1 + 7.0) * k2 + 0.3 * wgrad(P * 13.0 + 3.0) * clamp(1.4 - fw * 11.0, 0.0, 1.0);
           vec3 gv = mat3(viewMatrix) * g; gv -= dot(gv, normal) * normal;
-          normal = normalize(normal - gv * ${(amp * 0.16).toFixed(3)}); }`);
+          normal = normalize(normal - gv * ${(amp * 0.16).toFixed(3)});
+          float ndv = abs(dot(normal, normalize(vViewPosition))), fr = pow(1.0 - ndv, 2.2);
+          #ifdef ORG_SHELL
+            diffuseColor.a = clamp(diffuseColor.a * (0.35 + 2.0 * fr), 0.0, 0.9);
+            totalEmissiveRadiance += diffuseColor.rgb * fr * 0.12;
+          #else
+            totalEmissiveRadiance += diffuseColor.rgb * (fr * 0.3 + 0.05) + vec3(0.5, 0.7, 1.0) * fr * fr * 0.06;
+            diffuseColor.rgb *= 0.72 + 0.28 * ndv;
+          #endif
+        }`);
+    if (m.transparent && !m.depthWrite) sh.fragmentShader = '#define ORG_SHELL\n' + sh.fragmentShader;
   };
-  m.customProgramCacheKey = () => 'org' + amp + '_' + freq;
+  m.customProgramCacheKey = () => 'org' + amp + '_' + freq + (m.transparent && !m.depthWrite);
   return m;
 }
 export function solid(color, o = {}) {
-  return organic(new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, vertexColors: false }, o)), 0.45, 14);
+  return organic(new THREE.MeshStandardMaterial(Object.assign({ color: tone(color), roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, vertexColors: false }, o)), 0.45, 14);
 }
 export function soft(color, opacity, o = {}) {
-  return organic(new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.5, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o)), 0.6, 7);
+  return organic(new THREE.MeshStandardMaterial(Object.assign({ color: tone(color), roughness: 0.5, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o)), 0.6, 7);
 }
 /* Lipid-bilayer material: translucent with fresnel rim, close-up lipid grain,
    and per-pixel CSG ("sub" cones are cut out; "ell" cuts everything inside the soma ellipsoid) so that
    soma, neurites and spines join into one continuous membrane. */
 export function membraneMat(color, o = {}) {
   const sub = o.sub || [], n = sub.length;
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity: o.opacity ?? 0.3, side: THREE.DoubleSide, depthWrite: false, vertexColors: !!o.vertexColors });
+  const m = new THREE.MeshStandardMaterial({ color: tone(color), roughness: 0.62, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity: o.opacity ?? 0.3, side: THREE.DoubleSide, depthWrite: false, vertexColors: !!o.vertexColors });
   m.onBeforeCompile = (sh) => {
     if (n) { sh.uniforms.uSA = { value: sub.map(s => new THREE.Vector4(s.a.x, s.a.y, s.a.z, s.ra)) }; sh.uniforms.uSB = { value: sub.map(s => new THREE.Vector4(s.b.x, s.b.y, s.b.z, s.rb)) }; }
     if (o.ell) { sh.uniforms.uEC = { value: o.ell.c }; sh.uniforms.uER = { value: o.ell.r }; }
@@ -253,7 +271,7 @@ export function molecular(m) {
 export function matFor(id) {
   if (mats.has(id)) return mats.get(id);
   const i = INFO[id], op = i.op ?? 1;
-  const m = new THREE.MeshStandardMaterial({ color: i.col ?? 0xffffff, vertexColors: true, roughness: i.rough ?? 0.62, metalness: 0.0, envMapIntensity: op < 1 ? 0.15 : 0.8, transparent: op < 1, opacity: op, depthWrite: op >= 0.8, side: op < 1 ? THREE.DoubleSide : THREE.FrontSide });
+  const m = new THREE.MeshStandardMaterial({ color: i.raw ? new THREE.Color(i.col) : tone(i.col ?? 0xffffff, i.em ? 1.5 : 1), vertexColors: true, roughness: i.rough ?? 0.62, metalness: 0.0, envMapIntensity: op < 1 ? 0.15 : 0.8, transparent: op < 1, opacity: op, depthWrite: op >= 0.8, side: op < 1 ? THREE.DoubleSide : THREE.FrontSide });
   if (i.em) { m.emissive = new THREE.Color(i.col); m.emissiveIntensity = i.em; }
   if (op >= 1) molecular(m);
   mats.set(id, m); return m;
@@ -353,7 +371,7 @@ export function locate(p) {
   if (bd < 0) { out.key = 'mito'; out.name = 'Mitochondrial matrix'; return out; }
   const e = ellipsoid(p);
   if (e < 1) {
-    out.crowd = 1; out.key = 'soma'; out.name = e > 0.86 ? 'Soma — cortical cytoplasm' : 'Soma — cytoplasm';
+    out.crowd = 1; out.key = 'soma'; out.name = e > 0.86 ? (W.DA ? 'Dopamine neuron soma — under the membrane' : 'Soma — cortical cytoplasm') : 'Soma — cytoplasm';
     for (const g of W.golgi) if (p.distanceTo(g.c) < g.r) out.name = 'Soma — Golgi apparatus';
     const dn = p.clone().sub(W.nuc.c), dl = dn.length();
     if (dl < 7.6) { dn.normalize(); for (const pt of W.erPatches) if (dn.dot(pt.dir) > pt.cos) out.name = 'Soma — rough ER (Nissl body)'; if (dl < 5.3) out.name = 'Soma — perinuclear cytoplasm'; }

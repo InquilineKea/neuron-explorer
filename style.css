@@ -55,3 +55,5 @@ button:hover{background:#1f3a7c}button.on{background:#2f6df0;border-color:#7fb2f
 #atTabs{display:flex;gap:6px;margin:0 22px 10px 0}#atTabs button{flex:1;padding:5px;border-radius:7px;border:1px solid #2b4378;background:#0a1330;color:#9fb6de;cursor:pointer}#atTabs button.on{background:#2456c9;color:#fff;border-color:#5b8cff}
 #hsMorph{width:100%;border-radius:8px;border:1px solid #1d2c55;display:block}#hsNeuron,#hsType{width:100%;padding:6px;border-radius:7px;border:1px solid #2b4378;background:#0a1330;color:#fff;margin-bottom:8px}
 .gb.nc{cursor:default}.gb.nc:hover{background:none}
+#daMorph,#daMap{width:100%;border-radius:8px;border:1px solid #1d2c55;display:block}#daNeuron{width:100%;padding:6px;border-radius:7px;border:1px solid #2b4378;background:#0a1330;color:#fff;margin-bottom:8px}
+#atlas{width:380px}#atTabs button{font-size:11px}

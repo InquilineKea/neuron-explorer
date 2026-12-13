@@ -10,6 +10,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { N8AOPass } from 'n8ao';
 import { RHEO, rheoFor, rheoCard, rheoPanel } from './rheology.js';
 import { buildExtras, updateExtras } from './extras.js';
+import { buildMore } from './dopamine.js';
 import { initAtlas, cardExtra, selectGene, showGhost } from './atlas.js';
 import { buildOrganelles, finishMitos } from './organelles.js';
 import { buildMorphology, buildNeurites, buildTraffic, updateTraffic, MT_R } from './neuron.js';
@@ -34,15 +35,33 @@ const camera = new THREE.PerspectiveCamera(62, 1, 0.004, 900); camera.rotation.o
   box(0xfff0dc, 9, [18, 26, 14], [16, 1, 16]); box(0x9ad0ff, 5, [-28, 6, -10], [1, 22, 22]); box(0xff8ad8, 3, [10, -8, -28], [18, 10, 1]); box(0x7dffd0, 2, [0, -30, 8], [20, 1, 20]);
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, 0.03).texture; pm.dispose();
 }
-scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x221433, 0.55));
-const sun = new THREE.DirectionalLight(0xfff1e0, 1.9); sun.position.set(.5, 1, .7); scene.add(sun);
+scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x1a1026, 0.38));
+const sun = new THREE.DirectionalLight(0xffe9cf, 2.1); sun.position.set(.5, 1, .7); scene.add(sun);
 const lamp = new THREE.PointLight(0xffffff, 0.9, 0, 0); camera.add(lamp);
 // post-processing: ambient occlusion (N8AO) -> bloom -> tone map -> FXAA + grade
 const composer = new EffectComposer(renderer);
 const aoPass = new N8AOPass(scene, camera, 2, 2); composer.addPass(aoPass);
 Object.assign(aoPass.configuration, { screenSpaceRadius: true, aoRadius: 26, distanceFalloff: 0.25, intensity: 3.2, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false, logarithmicDepthBuffer: true, color: new THREE.Color(0x05030c) });
 aoPass.setQualityMode('Medium');
-const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.32, 0.7, 0.92); composer.addPass(bloom);
+// depth of field: a macro-lens look. Focus follows whatever sits in the middle of the view (sampled in the
+// vertex shader), blur grows with relative defocus so it behaves the same at nm and µm scales.
+const dof = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uFar: { value: 900 }, uPx: { value: new THREE.Vector2(1, 1) }, uMax: { value: 9 }, uFocus: { value: 0 } },
+  vertexShader: `uniform sampler2D tDepth; uniform float uFar, uFocus; varying vec2 vUv; varying float vF;
+    void main() { vUv = uv; float a = 0.0, n = 0.0;
+      for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { float d = texture2D(tDepth, vec2(0.5) + vec2(float(i), float(j)) * 0.035).r; float w = d < 0.9995 ? 1.0 : 0.05; a += d * w; n += w; }
+      vF = uFocus > 0.0 ? uFocus : pow(uFar + 1.0, a / n) - 1.0; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse, tDepth; uniform float uFar, uMax; uniform vec2 uPx; varying vec2 vUv; varying float vF;
+    float coc(float d) { float z = pow(uFar + 1.0, d) - 1.0, r = vF / max(z, 1e-5); float c = r > 1.0 ? (r - 1.0) * 0.45 : (1.0 - r) * 0.95; return clamp(c - 0.28, 0.0, 1.0); }
+    void main() { float d0 = texture2D(tDepth, vUv).r, c0 = coc(d0); vec4 acc = vec4(texture2D(tDiffuse, vUv).rgb, 1.0);
+      float R = max(c0, 0.35) * uMax;
+      for (int i = 1; i <= 22; i++) { float fi = float(i), r = sqrt(fi / 22.0) * R, a = fi * 2.39996; vec2 o = vec2(cos(a), sin(a)) * r * uPx;
+        float d = texture2D(tDepth, vUv + o).r, c = coc(d); float w = step(r, max(c, d >= d0 ? c0 : 0.0) * uMax + 0.5); vec3 s = texture2D(tDiffuse, vUv + o).rgb; w *= 1.0 + dot(s, vec3(0.3)) * 0.6; acc += vec4(s, 1.0) * w; }
+      gl_FragColor = vec4(acc.rgb / acc.a, 1.0); }`,
+});
+dof.uniforms.tDepth.value = aoPass.beautyRenderTarget.depthTexture; composer.addPass(dof);
+dof.enabled = url.get('dof') === '1'; // off by default: it costs sharpness on the molecules
+const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.26, 0.7, 0.95); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, resolution: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 } },
@@ -50,7 +69,10 @@ const grade = new ShaderPass({
   fragmentShader: FXAAShader.fragmentShader.replace('void main()', 'uniform float uTime;\nvoid main()').replace(/\}\s*$/, `
     vec2 q = vUv - 0.5; float vg = smoothstep(0.95, 0.25, length(q * vec2(1.0, 0.82)));
     vec3 c = gl_FragColor.rgb; float l = dot(c, vec3(0.299, 0.587, 0.114));
-    c = mix(vec3(l), c, 1.12); c = c * (0.55 + 0.45 * vg);
+    c = mix(vec3(l), c, 1.04);
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);                                   // gentle S-curve
+    c += (vec3(0.02, 0.0, -0.025) * smoothstep(0.35, 1.0, l) + vec3(-0.012, 0.0, 0.02) * (1.0 - smoothstep(0.0, 0.4, l))); // warm highlights, cool shadows
+    c = c * (0.5 + 0.5 * vg);
     c += (fract(sin(dot(vUv * resolution.xy * 0.01 + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
     gl_FragColor = vec4(c, 1.0); }`),
 });
@@ -59,7 +81,7 @@ if (url.get('ao') === '0') aoPass.configuration.intensity = 0; if (url.get('bloo
 let fxOn = url.get('fx') !== '0' && localStorage.getItem('neFX') !== '0';
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
-  grade.uniforms.resolution.value.set(1 / (w * PR), 1 / (h * PR)); camera.aspect = w / h; camera.updateProjectionMatrix();
+  grade.uniforms.resolution.value.set(1 / (w * PR), 1 / (h * PR)); dof.uniforms.uPx.value.set(1 / w, 1 / h); dof.uniforms.uMax.value = Math.max(5, h / 95); dof.uniforms.tDepth.value = aoPass.beautyRenderTarget.depthTexture; camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -68,14 +90,14 @@ let rh = RHEO.ecs, crowdT = 0, dragOn = localStorage.getItem('neDrag') !== '0', 
 function build() {
   setGeos(PGEO);
   const rng = RNG(20240611);
-  buildMorphology(rng); buildOrganelles(rng); buildNeurites(rng); buildExtras(RNG(4242)); finishMitos(); finishInstances(); buildTraffic(rng);
+  buildMorphology(rng); buildOrganelles(rng); buildNeurites(rng); buildExtras(RNG(4242)); buildMore(RNG(777)); finishMitos(); finishInstances(); buildTraffic(rng);
 }
 
 function dotTex() { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, '#fff'); g.addColorStop(.6, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); }
 // ---------------------------------------------------------------- crowd: molecules that fill the space around you
-const CYTO = Object.keys(INFO).filter(k => INFO[k].c === CAT.CY && INFO[k].g);
+const CYTO = Object.keys(INFO).filter(k => (INFO[k].c === CAT.CY || INFO[k].c === CAT.SG || ['th', 'aadc', 'aldh1a1'].includes(k)) && INFO[k].g);
 const NUCL = ['nucleosome', 'pol2', 'spliceosome', 'importin', 'hnrnp', 'tf', 'cohesin', 'topo2', 'preribosome', 'mrnp'];
-const WEIGHT = { actin_g: 3, tubulin: 3, gapdh: 2, calmodulin: 2, ubiquitin: 2, ribosome: 1.6, enolase: 1.5, hsc70: 1.5, hsp90: 1.5, cofilin: 1.5, profilin: 1.5, trna: 2, nucleosome: 7, hnrnp: 2.5, tf: 2, proteasome: .7, tric: .7, ferritin: .5, clathrin: .6, spliceosome: .7, preribosome: .7, mrnp: .8 };
+const WEIGHT = { th: 2.4, aadc: 1.6, aldh1a1: 1.4, pka: .8, calcineurin: 1, gprotein: .8, sod1: 1.2, dj1: 1, lrrk2: .3, p97: .5, gs: .2, gad: .2, ache: .2, apoe: .3, bdnf: .2, catalase: .3, pink1: .3, parkin: .4, gba: .3, cathepsin_d: .3, tdp43: .4, synuclein: W.DA ? 2.2 : 1, actin_g: 3, tubulin: 3, gapdh: 2, calmodulin: 2, ubiquitin: 2, ribosome: 1.6, enolase: 1.5, hsc70: 1.5, hsp90: 1.5, cofilin: 1.5, profilin: 1.5, trna: 2, nucleosome: 7, hnrnp: 2.5, tf: 2, proteasome: .7, tric: .7, ferritin: .5, clathrin: .6, spliceosome: .7, preribosome: .7, mrnp: .8 };
 const BOX = 1.3, crowd = { 1: [], 2: [] }; let crowdOn = true, focus = null, metab;
 function buildCrowd() {
   const rng = RNG(99), mk = (ids, lvl, total) => {
@@ -117,7 +139,7 @@ function updateCrowd(loc, t) {
     for (let i = 0; i < n && nh < n; i++) {
       const j = i * 3, w = ph[j + 2] * sz * 2.2;
       _p.set(wrap(off[j] + .02 * Math.sin(t * w + ph[j]), c.x), wrap(off[j + 1] + .02 * Math.sin(t * w * 1.3 + ph[j + 1]), c.y), wrap(off[j + 2] + .02 * Math.cos(t * w * .8 + ph[j]), c.z));
-      const d = _p.distanceTo(c), sc = L !== lvl ? 0 : clamp((BOX / 2 - d) / .12, 0, 1) * clamp((d - .07) / .08, 0, 1);
+      const d = _p.distanceTo(c), sc = L !== lvl ? 0 : clamp((BOX / 2 - d) / .12, 0, 1) * clamp((d - .16) / .14, 0, 1);
       if (sc <= 0 || !keep(_p)) continue;
       _m4.compose(_p, q[i], _s.set(sc, sc, sc));
       if (lo && d > .3) lo.setMatrixAt(nl++, _m4); else mesh.setMatrixAt(nh++, _m4);
@@ -319,10 +341,11 @@ $('cardTx').onclick = (e) => { const g = e.target.closest('.gb'); if (g) selectG
 $('bAtlas').onclick = () => { const a = $('atlas'); a.hidden = !a.hidden; if (!a.hidden) $('card').hidden = true; };
 $('tFx').checked = fxOn; $('tFx').onchange = (e) => { fxOn = e.target.checked; localStorage.setItem('neFX', fxOn ? '1' : '0'); };
 $('bRheo').onclick = () => { const r = $('rheo'); r.hidden = !r.hidden; rheoKey = ''; localStorage.setItem('neRheo', r.hidden ? '0' : '1'); $('bRheo').classList.toggle('on', !r.hidden); };
-$('rheo').hidden = localStorage.getItem('neRheo') === '0'; $('bRheo').classList.toggle('on', !$('rheo').hidden);
+$('rheo').hidden = localStorage.getItem('neRheo') !== '1'; $('bRheo').classList.toggle('on', !$('rheo').hidden);
 $('tDrag').checked = dragOn; $('tDrag').onchange = (e) => { dragOn = e.target.checked; localStorage.setItem('neDrag', dragOn ? '1' : '0'); };
 $('bHelp').onclick = () => { $('help').hidden = false; }; $('helpClose').onclick = () => { $('help').hidden = true; };
 $('tCrowd').onchange = (e) => { crowdOn = e.target.checked; };
+$('cell').value = W.DA ? 'da' : 'pyr'; $('cell').onchange = (e) => { localStorage.setItem('neCell', e.target.value); url.set('cell', e.target.value); url.delete('site'); url.delete('tour'); location.search = url.toString(); };
 $('qual').onchange = (e) => { localStorage.setItem('neQ', e.target.value); url.set('q', e.target.value); location.search = url.toString(); };
 let apT = 2; $('bAP').onclick = () => { W.uAP.value = 0; apT = 6; };
 

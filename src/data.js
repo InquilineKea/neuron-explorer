@@ -210,3 +210,86 @@ const patch = {
   lipofuscin: { g: 'blob', col: 0x8d6e3f, rough: .9 }, node: { g: 'ring', col: 0x7df9ff, em: 1.5 },
 };
 for (const k in patch) Object.assign(INFO[k], patch[k]);
+
+// ---------------- dopamine-neuron mode + additional important proteins ----------------
+export const DA = (() => { try { const u = new URLSearchParams(location.search); return (u.get('cell') || localStorage.getItem('neCell')) === 'da'; } catch (e) { return false; } })();
+CAT.SG = 'Signalling, stress & disease proteins'; CAT.DA = 'Dopamine neuron machinery';
+const SG = CAT.SG, DAc = CAT.DA;
+Object.assign(INFO, {
+  // signalling (free in the cytosol: part of the molecular crowd)
+  pka: { n: 'Protein kinase A (PKA holoenzyme)', c: SG, g: 'pka', col: 0xffa94d, d: 'Two regulatory and two catalytic subunits. cAMP made after D1-type dopamine receptor activation releases the catalytic subunits, which phosphorylate channels, DARPP-32 and CREB.', f: ['The main read-out of dopamine D1 signalling', 'Anchored near its targets by AKAP scaffolds'] },
+  calcineurin: { n: 'Calcineurin (PP2B)', c: SG, g: 'calcineurin', col: 0x66d9e8, d: 'Ca²⁺/calmodulin-activated phosphatase. Opposes PKA and CaMKII; drives long-term depression and is the target of cyclosporin and FK506.', f: ['~1% of total brain protein'] },
+  erk: { n: 'ERK2 (MAP kinase)', c: SG, g: 'erk', col: 0xf783ac, d: 'End of the Ras–Raf–MEK cascade. Carries synaptic and growth-factor signals to the nucleus and to local translation.' },
+  gsk3: { n: 'GSK-3β', c: SG, g: 'gsk3', col: 0xb197fc, d: 'Constitutively active kinase switched off by Akt and Wnt. A major tau kinase and a target of lithium.' },
+  cdk5: { n: 'Cdk5–p25', c: SG, g: 'cdk5', col: 0x91a7ff, d: 'Neuron-specific cyclin-dependent kinase, activated by p35/p39 rather than cyclins. Phosphorylates tau, DARPP-32 and synaptic proteins.' },
+  pp2a: { n: 'Protein phosphatase 2A', c: SG, g: 'pp2a', col: 0x63e6be, d: 'Heterotrimeric serine/threonine phosphatase; the main tau phosphatase in brain.' },
+  gprotein: { n: 'Heterotrimeric G protein (Gαβγ)', c: SG, g: 'gprotein', col: 0xffd43b, d: 'The switch behind every GPCR. Receptor activation swaps GDP for GTP on Gα; Gα and Gβγ then separate and act on adenylyl cyclase, GIRK and Ca²⁺ channels.', f: ['Gs/olf raises cAMP (D1), Gi/o lowers it and opens GIRK (D2)'] },
+  ras: { n: 'H-Ras', c: SG, g: 'ras', col: 0xffe066, d: 'Small GTPase switch at the membrane; SynGAP at the synapse turns it off.' },
+  ampk: { n: 'AMP-activated protein kinase', c: SG, g: 'ampk', col: 0xa9e34b, d: 'The cell\'s fuel gauge: senses AMP/ATP, switches on catabolism and mitophagy when energy is low.' },
+  pkc: { n: 'Protein kinase C', c: SG, g: 'pkc', col: 0xffa8a8, d: 'Ca²⁺- and diacylglycerol-activated kinase recruited to membranes downstream of Gq receptors.' },
+  arrestin: { n: 'β-Arrestin', c: SG, g: 'arrestin', col: 0xe599f7, d: 'Binds phosphorylated GPCRs, stops G-protein signalling and hands the receptor to clathrin for endocytosis.' },
+  comt: { n: 'Catechol-O-methyltransferase (COMT)', c: SG, g: 'comt', col: 0x74c0fc, d: 'Methylates dopamine and other catechols. Chiefly in postsynaptic neurons and glia; the main route of dopamine clearance in prefrontal cortex, where DAT is scarce.' },
+  // proteostasis, stress, disease
+  sod1: { n: 'Superoxide dismutase 1 (Cu/Zn)', c: SG, g: 'sod1', col: 0x8ce99a, d: 'Abundant cytosolic antioxidant: converts superoxide to H₂O₂. Mutations cause familial ALS.' },
+  catalase: { n: 'Catalase', c: SG, g: 'catalase', col: 0x69db7c, d: 'Tetrameric haem enzyme, mostly in peroxisomes, that breaks H₂O₂ into water and oxygen.' },
+  hexokinase: { n: 'Hexokinase 1', c: SG, g: 'hexokinase', col: 0x4dabf7, d: 'First step of glycolysis. In neurons it docks on VDAC at the mitochondrial surface to use fresh ATP.' },
+  p97: { n: 'p97 / VCP', c: SG, g: 'p97', col: 0xda77f2, d: 'Hexameric AAA+ "segregase" that pulls ubiquitinated proteins out of membranes and complexes for the proteasome.' },
+  gs: { n: 'Glutamine synthetase', c: SG, g: 'gs', col: 0x38d9a9, d: 'Decameric enzyme that recycles glutamate to glutamine. Shown for reference: in brain it is mostly astrocytic.' },
+  gad: { n: 'Glutamate decarboxylase (GAD65)', c: SG, g: 'gad', col: 0x9775fa, d: 'Makes GABA from glutamate. Shown for reference: found in GABAergic neurons and their terminals.' },
+  cathepsin_d: { n: 'Cathepsin D', c: SG, g: 'cathepsin_d', col: 0xc77dff, d: 'Main lysosomal aspartyl protease; degrades α-synuclein and other long-lived proteins.' },
+  apoe: { n: 'Apolipoprotein E', c: SG, g: 'apoe', col: 0xffec99, d: 'Lipid carrier secreted mostly by astrocytes and taken up by neurons. The ε4 allele is the strongest genetic risk factor for late-onset Alzheimer\'s disease.' },
+  bdnf: { n: 'BDNF', c: SG, g: 'bdnf', col: 0xff8787, d: 'Brain-derived neurotrophic factor, a small dimer released from dense-core vesicles; activates TrkB.' },
+  ache: { n: 'Acetylcholinesterase', c: SG, g: 'ache', col: 0xffc078, d: 'One of the fastest enzymes known; clears acetylcholine from cholinergic synapses.' },
+  tdp43: { n: 'TDP-43 (RNA-binding domains)', c: SG, g: 'tdp43', col: 0xff9e9e, d: 'Nuclear RNA-binding protein that controls splicing; mislocalised and aggregated in ALS and frontotemporal dementia.' },
+  parkin: { n: 'Parkin', c: SG, g: 'parkin', col: 0xf06595, d: 'E3 ubiquitin ligase recruited to damaged mitochondria by PINK1; tags them for mitophagy. Loss causes early-onset Parkinson\'s disease.' },
+  pink1: { n: 'PINK1 kinase', c: SG, g: 'pink1', col: 0xe64980, d: 'Accumulates on depolarised mitochondria, phosphorylates ubiquitin and activates parkin. The structure shown is the insect orthologue.' },
+  lrrk2: { n: 'LRRK2', c: SG, g: 'lrrk2', col: 0xcc5de8, d: 'Large kinase–GTPase that phosphorylates Rab proteins on vesicles and lysosomes. Its G2019S mutation is the commonest genetic cause of Parkinson\'s disease.' },
+  dj1: { n: 'DJ-1 (PARK7)', c: SG, g: 'dj1', col: 0x94d82d, d: 'Small dimeric redox sensor and glyoxalase; protects against oxidative stress. Loss causes recessive Parkinson\'s disease.' },
+  gba: { n: 'Glucocerebrosidase (GBA1)', c: SG, g: 'gba', col: 0xb197fc, d: 'Lysosomal lipid hydrolase. Heterozygous mutations are the commonest genetic risk factor for Parkinson\'s disease.' },
+  // vesicle cycle
+  nsf: { n: 'NSF', c: CAT.PRE, g: 'nsf', col: 0xffa94d, d: 'Hexameric AAA+ ATPase that pulls spent SNARE complexes apart so they can be reused.' },
+  munc18: { n: 'Munc18-1', c: CAT.PRE, g: 'munc18', col: 0x74c0fc, d: 'Clasps syntaxin-1 and templates SNARE assembly; without it no synaptic vesicle fuses.' },
+  munc13: { n: 'Munc13-1 (MUN domain)', c: CAT.PRE, g: 'munc13', col: 0x63e6be, d: 'Priming factor at the active zone that opens syntaxin and tethers vesicles to the membrane.' },
+  syt1: { n: 'Synaptotagmin-1–SNARE complex', c: CAT.PRE, g: 'syt1', col: 0xffd43b, d: 'The Ca²⁺ sensor for fast release: its C2 domains bind Ca²⁺, the SNARE bundle and the membrane, triggering fusion in under a millisecond.' },
+  dynamin: { n: 'Dynamin', c: CAT.PRE, g: 'dynamin', col: 0xe599f7, d: 'GTPase that assembles as a collar round the neck of a budding vesicle and pinches it off.' },
+  ap2: { n: 'AP-2 adaptor', c: CAT.PRE, g: 'ap2', col: 0x91a7ff, d: 'Links vesicle cargo and PIP₂ to the clathrin coat during synaptic-vesicle recycling.' },
+  // channels, receptors, transporters
+  d2r: { n: 'Dopamine D2 receptor', c: CAT.MP, g: 'd2r', col: 0xff6b6b, d: 'Gi/o-coupled receptor. On dopamine neurons it is the autoreceptor: released dopamine opens GIRK2 channels and slows firing. Target of nearly all antipsychotic drugs.', f: ['Structure solved with risperidone bound (6CM4)'] },
+  d1r: { n: 'Dopamine D1 receptor–Gs complex', c: CAT.MP, g: 'd1r', col: 0xffa94d, d: 'Gs/olf-coupled receptor that raises cAMP. The most abundant dopamine receptor in brain, dense on striatal spiny projection neurons and present on cortical pyramidal cells.' },
+  girk2: { n: 'GIRK2 (Kir3.2) channel', c: CAT.MP, g: 'girk2', col: 0x4dabf7, d: 'G-protein-gated inward-rectifier K⁺ channel opened directly by Gβγ. In dopamine neurons it is the effector of D2 and GABA-B receptors.', f: ['A marker of substantia nigra dopamine neurons'] },
+  adcy: { n: 'Adenylyl cyclase', c: CAT.MP, g: 'adcy', col: 0xffe066, d: 'Twelve-helix membrane enzyme that makes cAMP when Gαs binds. Structure: AC9 with Gαs.' },
+  nachr: { n: 'Nicotinic acetylcholine receptor', c: CAT.MP, g: 'nachr', col: 0xf783ac, d: 'Pentameric cation channel opened by acetylcholine and nicotine. Dopamine neurons carry α4/α6β2 subtypes, which is why nicotine releases dopamine. Structure: the muscle-type receptor from Torpedo.' },
+  glyr: { n: 'Glycine receptor', c: CAT.MP, g: 'glyr', col: 0x8ce99a, d: 'Pentameric chloride channel; the main fast inhibitory receptor of brainstem and spinal cord.' },
+  kcc2: { n: 'KCC2 K⁺–Cl⁻ cotransporter', c: CAT.MP, g: 'kcc2', col: 0x66d9e8, d: 'Keeps intracellular Cl⁻ low so that GABA-A and glycine receptors inhibit.' },
+  bk: { n: 'BK channel (Slo1)', c: CAT.MP, g: 'bk', col: 0x748ffc, d: 'Large-conductance K⁺ channel opened by both voltage and Ca²⁺; shortens action potentials.', f: ['~250 pS: among the largest single-channel conductances'] },
+  asic: { n: 'ASIC1a', c: CAT.MP, g: 'asic', col: 0xffa8a8, d: 'Trimeric acid-sensing Na⁺ channel opened by the protons co-released with transmitter.' },
+  p2x: { n: 'P2X receptor', c: CAT.MP, g: 'p2x', col: 0xffc078, d: 'Trimeric cation channel opened by extracellular ATP.' },
+  kir: { n: 'Inward-rectifier K⁺ channel (Kir2)', c: CAT.MP, g: 'kir', col: 0x5c7cfa, d: 'Stabilises the resting potential. Its relative Kir6.2 forms the ATP-sensitive K⁺ channel that couples dopamine-neuron firing to energy state.' },
+  gat1: { n: 'GABA transporter GAT1', c: CAT.MP, g: 'gat1', col: 0xb197fc, d: 'Na⁺/Cl⁻-coupled GABA re-uptake at inhibitory terminals; target of tiagabine. Same fold as the dopamine transporter.' },
+  app_secretase: { n: 'γ-Secretase', c: CAT.MP, g: 'app_secretase', col: 0xda77f2, d: 'Four-protein intramembrane protease (presenilin, nicastrin, APH-1, PEN-2) that cuts APP to release amyloid-β, and Notch.' },
+  // mitochondria
+  maob: { n: 'Monoamine oxidase (MAO-B structure)', c: CAT.MI, g: 'maob', col: 0xff922b, d: 'Flavoenzyme anchored in the outer mitochondrial membrane that oxidises dopamine to DOPAL, producing H₂O₂. Neurons mostly carry MAO-A, glia MAO-B; the two share the same fold.', f: ['Each dopamine oxidised makes one H₂O₂', 'Target of selegiline and rasagiline'] },
+  mcu: { n: 'Mitochondrial Ca²⁺ uniporter', c: CAT.MI, g: 'mcu', col: 0x66d9e8, d: 'Inner-membrane channel that lets Ca²⁺ into the matrix, where it stimulates the TCA cycle. Pacemaking dopamine neurons load it with every spike.' },
+  ant: { n: 'ADP/ATP carrier (ANT)', c: CAT.MI, g: 'ant', col: 0xffd43b, d: 'Swaps matrix ATP for cytosolic ADP; the most abundant protein of the inner membrane.' },
+  sdh: { n: 'Complex II (succinate dehydrogenase)', c: CAT.MI, g: 'sdh', col: 0x8ce99a, d: 'Both a TCA-cycle enzyme and a respiratory-chain complex; passes electrons to ubiquinone without pumping protons.' },
+  cs: { n: 'Citrate synthase', c: CAT.MI, g: 'cs', col: 0xa9e34b, d: 'First enzyme of the TCA cycle, in the matrix.' },
+  sod2: { n: 'Superoxide dismutase 2 (Mn)', c: CAT.MI, g: 'sod2', col: 0x69db7c, d: 'Matrix antioxidant that removes superoxide leaking from the respiratory chain.' },
+});
+if (DA) Object.assign(INFO, {
+  th: { n: 'Tyrosine hydroxylase (TH)', c: DAc, g: 'th', col: 0xff6b6b, d: 'The rate-limiting enzyme of dopamine synthesis: an iron- and tetrahydrobiopterin-dependent tetramer that turns tyrosine into L-DOPA. The classic marker of dopamine neurons.', f: ['Switched on by PKA and CaMKII phosphorylation at Ser40/Ser19', 'Inhibited by dopamine itself'] },
+  aadc: { n: 'Aromatic L-amino-acid decarboxylase (AADC / DDC)', c: DAc, g: 'aadc', col: 0xffa94d, d: 'Converts L-DOPA to dopamine. This is the enzyme that makes levodopa therapy work.' },
+  aldh1a1: { n: 'ALDH1A1', c: DAc, g: 'aldh1a1', col: 0xa9e34b, d: 'Detoxifies DOPAL, the reactive aldehyde MAO makes from dopamine. Marks the ventral-tier nigral neurons that are most vulnerable in Parkinson\'s disease.' },
+  vmat2: { n: 'VMAT2 (SLC18A2)', c: DAc, g: 'vmat2', col: 0x4dabf7, d: 'Vesicular monoamine transporter: uses the vesicle proton gradient to pack dopamine into vesicles, which also keeps reactive dopamine out of the cytosol.', f: ['Blocked by reserpine and tetrabenazine', 'Two H⁺ out per dopamine in'] },
+  dat: { n: 'Dopamine transporter (DAT, SLC6A3)', c: DAc, g: 'dat', col: 0xf06595, d: 'Na⁺/Cl⁻-coupled re-uptake pump that ends dopamine signalling. Sits beside release sites and all over the dendrites and soma. Cocaine blocks it; amphetamine runs it backwards. Structure: Drosophila DAT.', f: ['Dopamine neurons are defined by Slc6a3 expression', 'Also the entry route for the toxin MPP⁺'] },
+  neuromelanin: { n: 'Neuromelanin granule', c: DAc, g: 'blob', col: 0x4a2c16, raw: 1, rough: .95, d: 'Dark pigment that gives the substantia nigra ("black substance") its name. Oxidised dopamine polymerises with lipid and protein inside autolysosomes; it binds iron. Accumulates with age in human neurons; rodent neurons have very little.', f: ['Granules 0.5–2.5 µm across', 'Pigmented neurons are the ones lost in Parkinson\'s disease'] },
+  da_varicosity: { n: 'Dopamine axon varicosity', c: DAc, d: 'A swelling of the thin, unmyelinated axon filled with dopamine vesicles. Most do not face a postsynaptic density: dopamine spills out and diffuses to receptors micrometres away ("volume transmission").', f: ['One rat nigral neuron is estimated to form 100,000–250,000 striatal varicosities', 'Total axon length per neuron: tens of centimetres'] },
+  da_vesicle: { n: 'Dopamine vesicle', c: DAc, g: 'sv', col: 0x74c0fc, d: 'A small vesicle loaded with dopamine by VMAT2. Also present in dendrites and soma, where dopamine is released to act on the D2 autoreceptors of neighbouring dopamine neurons.' },
+  dopamine: { n: 'Dopamine', c: CAT.SM, g: 'sph', col: 0xfff3a0, em: .5, d: 'The transmitter itself: a catechol ring with an ethylamine tail, 153 Da. Shown much larger than life outside the varicosities.' },
+  lewy: { n: 'α-Synuclein fibrils (Lewy-type inclusion)', c: DAc, g: 'syn_fibril', col: 0xd9a066, d: 'Pathology, shown for reference: in Parkinson\'s disease α-synuclein stacks into cross-β fibrils that pile up with membranes and organelles as Lewy bodies. Healthy neurons do not have this.', f: ['Fibril structure from cryo-EM (6H6B)'] },
+  msn_spine: { n: 'Striatal spiny projection neuron', c: CAT.M, d: 'The target cell. Dopamine varicosities sit near the necks of its spines, whose heads receive cortical glutamate: dopamine gates how those synapses change.' },
+});
+if (DA) { INFO.dendrite_post.n = 'Dendrite of a striatal spiny projection neuron'; INFO.dendrite_post.d = 'The dopamine neuron\'s target. D1 or D2 receptors on its spines and shafts read the dopamine released from passing varicosities.';
+  INFO.dendrite.d = 'Dopamine neurons have a few long, thick, sparsely branched dendrites with very few spines. They release dopamine themselves and, in the nigra, some dive into the pars reticulata.'; INFO.dendrite.f = ['Henny et al. 2012: 3–7 primary dendrites, 2–6 mm total length (mouse)', 'Synapses sit mostly on the shaft'];
+  INFO.axon.d = 'A very thin, unmyelinated axon that often leaves from a dendrite rather than the soma, then branches enormously in the striatum. Its size is thought to be why these neurons are so energetically stressed.';
+  INFO.soma.d = 'Cell body of a substantia nigra pars compacta dopamine neuron. It fires on its own at 2–5 Hz, driven by Cav1.3 Ca²⁺ channels and HCN channels, and its membrane carries DAT, D2 autoreceptors and GIRK2.'; }
+if (DA) for (const k of ['kv1', 'caspr', 'myelin', 'myelin_paranode', 'node']) delete INFO[k];
