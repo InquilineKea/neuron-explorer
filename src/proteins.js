@@ -162,6 +162,9 @@ const dynLeg = (x) => [S([[x, 1.2, 0, 1.4, .8]]), C([x, 1.2, 0], [x, 13.5, -3], 
 const dynBody = [C([-6, 19, -4], [0, 33, -8], .8, .8), C([6, 19, -4], [0, 33, -8], .8, .8), C([0, 37, -30], [0, 37, 12], 2.7, 0xffb3c7, 8), S([[0, 41, -27, 3.6, 0xff8fab], [0, 37, 12, 2.9, 0xff8fab]]), C([0, 39, 10], [0, 12, 24], .6, 0xff8fab, 4), S([[0, 11, 24, 1.5, 0xff8fab]], 0), C([0, 34, -20], [0, 50, -10], .7, 0xfff3b0, 4)];
 G.dyn_leg = mk(...dynLeg(0)); G.dyn_body = mk(...dynBody);
 G.dynein = mk(...dynBody, ...dynLeg(-6), ...dynLeg(6));
+// red blood cell: biconcave disc (world units; axis = Y), scaled like the rest of the cell
+{ const pr = []; for (let i = 0; i <= 28; i++) { const x = i / 28, th = x * Math.PI; const r = 3.9 * Math.sin(th) ** .8, y = Math.cos(th) * (.38 + 1.0 * Math.sin(th) ** 2.2) * 1.05; pr.push(new THREE.Vector2(Math.max(r, .0001), y)); }
+  G.rbc = prep(new THREE.LatheGeometry(pr, 36), 0xffffff); G.rbc.computeVertexNormals(); }
 for (const k in G) if (!G[k].boundingSphere) G[k].computeBoundingSphere();
 
 // ---------------------------------------------------------------- real structures

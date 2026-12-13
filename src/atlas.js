@@ -17,12 +17,15 @@ export const GENE = {
 };
 const SHOW = [['Camk2a', '#ffd166'], ['Actb', '#ef476f'], ['Map2', '#06d6a0'], ['Shank1', '#4cc9f0'], ['Dlg4', '#b388ff'], ['Calm1', '#ff9f1c'], ['Tubb3', '#80ed99'], ['Eef1a1', '#f72585'], ['Snap25', '#00b4d8'], ['Gria1', '#c77dff'], ['Arc', '#ffffff'], ['Bdnf', '#ff6b6b']];
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-export let A = null; let typeI = +(localStorage.getItem('neType') || 9), geneSel = null, pts = null, NS = 0, ND = 0, gidx = null;
+export let A = null, H = null; let hN = +(localStorage.getItem('neHN') || 3), hT = localStorage.getItem('neHT') || 'Exc L2-3 LINC00507 FREM3', ghost = null, SC = null, FLY = null;
+const SWC_COL = { 1: '#ffffff', 2: '#7d8fb3', 3: '#4cc9f0', 4: '#ff6bd6' }; let typeI = +(localStorage.getItem('neType') || 9), geneSel = null, pts = null, NS = 0, ND = 0, gidx = null;
 
-export async function initAtlas(scene, tex) {
-  A = await (await fetch('./assets/atlas.json')).json();
+export async function initAtlas(scene, tex, flyTo) {
+  SC = scene; FLY = flyTo;
+  [A, H] = await Promise.all([fetch('./assets/atlas.json').then(r => r.json()), fetch('./assets/human.json').then(r => r.json())]);
+  if (!H.neurons[hN]) hN = 0; if (!H.tx.types.some(t => t.name === hT)) hT = H.tx.types[0].name;
   if (!A.merfish.types[typeI]) typeI = 0;
-  buildTranscripts(scene, tex); buildPanel(); drawMap(); showType(); colourTranscripts();
+  buildTranscripts(scene, tex); buildPanel(); drawMap(); showType(); colourTranscripts(); showHuman(); showHType();
 }
 
 // ---------- every dot is one mRNA; gene identity is sampled from measured soma / neurite abundance (positions are illustrative)
@@ -57,7 +60,19 @@ export function setTranscriptsVisible(v) { if (pts) pts.visible = v; }
 function bar(label, v, max, colr, extra = '', gene = label) { return `<div class="gb" data-g="${esc(gene)}"><span>${esc(label)}</span><i><b style="width:${Math.max(2, Math.min(100, v / max * 100)).toFixed(0)}%;background:${colr}"></b></i><em>${extra}</em></div>`; }
 function buildPanel() {
   const M = A.merfish, el = $('atlas');
-  el.innerHTML = `<button id="atlasClose" title="Close">×</button><div class="cat">Spatial transcriptomics</div><h2>Which neuron is this?</h2>
+  el.innerHTML = `<button id="atlasClose" title="Close">×</button>
+    <div id="atTabs"><button data-t="hs" class="on">Human neuron</button><button data-t="mm">Mouse spatial atlas</button></div>
+    <div id="tab_hs"><div class="cat">Allen Cell Types Database · human cortex</div><h2>A real human neuron</h2>
+    <select id="hsNeuron">${H.neurons.map((n, i) => `<option value="${i}">Layer ${n.layer} ${n.spiny} · ${esc(n.area)} · ${n.name}</option>`).join('')}</select>
+    <canvas id="hsMorph" width="640" height="640"></canvas>
+    <div class="src"><b style="color:#ff6bd6">■</b> apical dendrite <b style="color:#4cc9f0">■</b> basal dendrite <b style="color:#7d8fb3">■</b> axon — 3D reconstruction of a biocytin-filled cell, pia up.</div>
+    <div id="hsInfo"></div>
+    <label class="tg"><input id="tGhost" type="checkbox"> Show this reconstruction around the model cell (true proportions)</label>
+    <div class="src">${esc(H.source)}. ${H.total} human neurons recorded, ${H.reconstructed} fully reconstructed; ${H.neurons.length} bundled here.</div>
+    <h3>Human cortical cell type <small>mean log₂ CPM · vs other neurons</small></h3>
+    <select id="hsType">${H.tx.types.map(t => `<option>${esc(t.name)}</option>`).join('')}</select><div id="hsTop"></div>
+    <div class="src">${esc(H.tx.source)} · ${H.tx.types.length} neuronal types. Protein info cards show the human expression of their gene in the selected type.</div></div>
+    <div id="tab_mm" hidden><div class="cat">Spatial transcriptomics</div><h2>Which neuron is this?</h2>
     <select id="atType">${M.types.map((t, i) => `<option value="${i}">${esc(t.name)} · ${t.n.toLocaleString()} cells</option>`).join('')}</select>
     <canvas id="atMap" width="600" height="${Math.round(600 * M.aspect)}"></canvas>
     <div class="src">${esc(M.source)} · section ${esc(M.section)} · ${M.cells.toLocaleString()} cells, ${M.neurons.toLocaleString()} neurons, ${M.genes.length} genes. Each dot is one measured cell; the selected type is lit.</div>
@@ -66,10 +81,14 @@ function buildPanel() {
     <h3>mRNAs retained in the soma</h3><div id="atSoma"></div>
     <div class="src">${esc(A.local.source)} · ${A.local.n.toLocaleString()} genes. Click any gene to light up its transcripts in the cell; dot numbers in soma and dendrites follow the measured abundances, exact positions are illustrative.</div>
     <div id="atLegend">${SHOW.map(([g, c]) => `<span class="gb" data-g="${g}"><b style="background:${c}"></b>${g}</span>`).join('')}<span class="gb" data-g=""><b style="background:#8c4866"></b>all other mRNAs</span></div>
-    <label class="tg"><input id="tRNA" type="checkbox" ${pts.visible ? 'checked' : ''}> Show transcripts in the cell</label>`;
+    <label class="tg"><input id="tRNA" type="checkbox" ${pts.visible ? 'checked' : ''}> Show transcripts in the cell</label></div>`;
+  $('atTabs').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; for (const b of $('atTabs').children) b.classList.toggle('on', b === e.target); $('tab_hs').hidden = t !== 'hs'; $('tab_mm').hidden = t !== 'mm'; };
+  $('hsNeuron').value = hN; $('hsNeuron').onchange = (e) => { hN = +e.target.value; localStorage.setItem('neHN', hN); showHuman(); if (ghost) setGhost(true); };
+  $('hsType').value = hT; $('hsType').onchange = (e) => { hT = e.target.value; localStorage.setItem('neHT', hT); showHType(); };
+  $('tGhost').onchange = (e) => setGhost(e.target.checked, true);
   $('atType').value = typeI; $('atType').onchange = (e) => { typeI = +e.target.value; localStorage.setItem('neType', typeI); drawMap(); showType(); };
   $('atlasClose').onclick = () => { el.hidden = true; }; $('tRNA').onchange = (e) => { pts.visible = e.target.checked; localStorage.setItem('neRNA', e.target.checked ? '1' : '0'); };
-  el.addEventListener('click', (e) => { const g = e.target.closest('.gb'); if (!g) return; selectGene(g.dataset.g || null); });
+  el.addEventListener('click', (e) => { const g = e.target.closest('.gb'); if (!g || g.classList.contains('nc')) return; selectGene(g.dataset.g || null); });
   const L = A.local, f = (g) => { const [so, pr, l] = L.genes[g]; return bar(g, Math.abs(l), 4, l > 0 ? '#4cc9f0' : '#ff9f1c', `${so.toFixed(0)} → ${pr.toFixed(0)}`); };
   $('atNeur').innerHTML = L.neurite.slice(0, 14).map(f).join(''); $('atSoma').innerHTML = L.soma.slice(0, 10).map(f).join('');
 }
@@ -94,11 +113,46 @@ function drawMap() {
   }
   x.globalAlpha = 1;
 }
+// ---------- human neuron: morphology drawing, electrophysiology, cell-type expression
+function showHuman() {
+  const n = H.neurons[hN], cv = $('hsMorph'), x = cv.getContext('2d'), w = cv.width, s = n.swc, N = s.length / 6;
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < N; i++) { const X = s[i * 6 + 1], Y = s[i * 6 + 2]; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+  const k = (w - 30) / Math.max(x1 - x0, y1 - y0), ox = w / 2 - (x0 + x1) / 2 * k, oy = w / 2 + (y0 + y1) / 2 * k;
+  x.fillStyle = '#050916'; x.fillRect(0, 0, w, w); x.lineCap = 'round';
+  for (const pass of [2, 3, 4]) { x.strokeStyle = SWC_COL[pass]; x.globalAlpha = pass === 2 ? .55 : 1;
+    for (let i = 0; i < N; i++) { const o = i * 6, par = s[o + 5]; if (s[o] !== pass || par < 0) continue; x.lineWidth = Math.max(pass === 2 ? .7 : 1.1, s[o + 4] / 10 * 2 * k); x.beginPath(); x.moveTo(ox + s[par * 6 + 1] * k, oy - s[par * 6 + 2] * k); x.lineTo(ox + s[o + 1] * k, oy - s[o + 2] * k); x.stroke(); } }
+  x.globalAlpha = 1; x.fillStyle = '#fff'; x.beginPath(); x.arc(ox, oy, Math.max(3, n.somaR * k), 0, 7); x.fill();
+  const bar = 100 * k; x.fillRect(16, w - 20, bar, 3); x.font = '18px system-ui'; x.fillText('100 µm', 16, w - 28);
+  const P = H.pop[n.spiny === 'aspiny' ? 'aspiny' : 'spiny'], row = (l, v, u, m) => v == null ? '' : `<span>${l}</span><b>${v} ${u}${m ? ` <small>(median ${m[1]})</small>` : ''}</b>`;
+  $('hsInfo').innerHTML = `<div class="rg">${row('Donor', `${n.age || '?'}, ${n.sex || '?'}`, n.dx ? '· ' + n.dx + ' surgery' : '')}${row('Region', `${esc(n.area)}, layer ${n.layer}`, n.hemi ? '· ' + n.hemi : '')}
+    ${row('Dendrites', (n.dendLen / 1000).toFixed(1), 'mm total · ' + n.stems + ' stems · ' + n.bif + ' branch points')}${row('Reach', n.reach, 'µm from soma')}${row('Soma radius', n.somaR, 'µm')}
+    ${row('Resting potential', n.vrest, 'mV', P.vrest)}${row('Input resistance', n.ri, 'MΩ', P.ri)}${row('Membrane τ', n.tau, 'ms', P.tau)}${row('Rheobase', n.rheo, 'pA')}${row('Firing rate', n.rate, 'Hz', P.avg_firing_rate)}
+    ${row('f–I slope', n.fi, 'Hz/pA')}${row('Adaptation index', n.adapt, '')}${row('Upstroke/downstroke', n.udr, '', P.upstroke_downstroke_ratio_long_square)}${row('Fast trough', n.trough, 'mV')}</div>
+    <div class="src">Medians are over all ${P.n} human ${n.spiny === 'aspiny' ? 'aspiny (inhibitory)' : 'spiny (excitatory)'} neurons in the database.</div>`;
+}
+function showHType() {
+  const t = H.tx.types.find(t => t.name === hT);
+  $('hsTop').innerHTML = t.top.map(([g, mu, d]) => `<div class="gb nc"><span>${esc(g)}</span><i><b style="width:${Math.min(100, mu / 14 * 100).toFixed(0)}%;background:${hT.startsWith('Exc') ? '#ff6bd6' : '#4cc9f0'}"></b></i><em>${mu.toFixed(1)} · +${d.toFixed(1)}</em></div>`).join('');
+  if (window.__cardRefresh) window.__cardRefresh();
+}
+// the real reconstruction as a glowing skeleton centred on the model soma (0.25 scene units per µm)
+function setGhost(on, fly) {
+  if (ghost) { SC.remove(ghost); ghost.geometry.dispose(); ghost = null; } if (!on) return;
+  const n = H.neurons[hN], s = n.swc, N = s.length / 6, K = .25, pos = [], col = [], c = new THREE.Color();
+  for (let i = 0; i < N; i++) { const o = i * 6, par = s[o + 5]; if (par < 0 || s[o] === 1) continue; c.set(SWC_COL[s[o]] || '#fff'); const m = s[o] === 2 ? .5 : 1.5;
+    pos.push(s[par * 6 + 1] * K, s[par * 6 + 2] * K, s[par * 6 + 3] * K, s[o + 1] * K, s[o + 2] * K, s[o + 3] * K); col.push(c.r * m, c.g * m, c.b * m, c.r * m, c.g * m, c.b * m); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  ghost = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .9, fog: false, toneMapped: false, depthWrite: false })); ghost.frustumCulled = false; SC.add(ghost);
+  if (fly && FLY) FLY(V3(n.reach * K * .9, n.reach * K * .25, n.reach * K * 1.1), V3(0, n.reach * K * .15, 0));
+}
+export function showGhost() { $('tGhost').checked = true; setGhost(true, false); }
 // ---------- extra lines for the info card of a structure
 export function cardExtra(id) {
   if (!A) return ''; const g = GENE[id]; if (!g) return '';
   const M = A.merfish, t = M.types[typeI], gi = M.genes.indexOf(g), L = A.local.genes[g]; let h = `<div class="cat">Transcript · <span class="gb lnk" data-g="${g}">${g}</span></div>`;
   if (L) h += `<div class="tx">Soma ${L[0].toFixed(0)} CPM → neurites ${L[1].toFixed(0)} CPM <b style="color:${L[2] > 0 ? '#4cc9f0' : '#ff9f1c'}">(${L[2] > 0 ? '+' : ''}${L[2].toFixed(2)} log₂, ${L[2] > .5 ? 'neurite-enriched' : L[2] < -.5 ? 'soma-retained' : 'both'})</b><br><small>GSE155540, rat hippocampal neurons</small></div>`;
   if (gi >= 0) h += `<div class="tx">MERFISH: ${t.mean[gi].toFixed(2)} in ${esc(t.name)} vs ${M.mean[gi].toFixed(2)} across all neurons (mean log₂)<br><small>Allen Brain Cell Atlas, Zhuang-ABCA-4</small></div>`;
-  return L || gi >= 0 ? h : '';
+  const hg = H && H.tx.map[g], hi = hg ? H.tx.genes.indexOf(hg) : -1;
+  if (hi >= 0) { const ht = H.tx.types.find(t => t.name === hT); h += `<div class="tx">Human cortex: <b>${hg}</b> ${ht.expr[hi].toFixed(1)} in ${esc(hT)} vs ${H.tx.mean[hi].toFixed(1)} across neuronal types (log₂ CPM)<br><small>Allen human cortex SMART-seq</small></div>`; }
+  return L || gi >= 0 || hi >= 0 ? h : '';
 }

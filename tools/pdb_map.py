@@ -19,5 +19,7 @@ PDB = {
  'cytc': ('1HRC', 0), 'pdh': ('1B5S', 0), 'pdi': ('4EL1', 0), 'calreticulin': ('3POW', 0), 'mtorc1': ('6BCX', 0),
  'hsp60': ('4PJ1', 0), 'mitoribosome': ('3J9M', 0),
  # synapse / motors
+ # gap junction, HCN pacemaker channel, aquaporin-4, haemoglobin
+ 'connexon': ('2ZW3', 1), 'hcn': ('5U6O', 1), 'aqp4': ('3GD8', 1), 'hemoglobin': ('1A3N', 0),
  'snare': ('1SFC', 0), 'synapsin': ('1PK8', 0), 'kin_head': ('1BG2', 0),
 }

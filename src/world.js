@@ -124,11 +124,38 @@ export function site(id, pos, look, label, range = 14) {
 export function tour(name, pos, look, blurb) { W.tour.push({ name, pos: pos.clone(), look: look.clone(), blurb }); }
 
 // ---------- materials ----------
+/* Organic micro-relief: two octaves of analytic wave noise in world space bend the shading normal, so
+   membranes, filaments and cell bodies read as soft, slightly pebbled biological surfaces instead of plastic. */
+export function organic(m, amp = 0.5, freq = 9) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+        #else
+          vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWP;
+      vec3 wgrad(vec3 p) { vec3 g = vec3(0.0);
+        g += vec3(0.80, 0.36, -0.48) * cos(dot(p, vec3(0.80, 0.36, -0.48)) + 1.3); g += vec3(-0.42, 0.87, 0.26) * cos(dot(p, vec3(-0.42, 0.87, 0.26)) + 4.1);
+        g += vec3(0.33, -0.21, 0.92) * cos(dot(p, vec3(0.33, -0.21, 0.92)) + 0.4); g += vec3(-0.71, -0.62, -0.33) * cos(dot(p, vec3(-0.71, -0.62, -0.33)) + 2.6);
+        g += vec3(0.15, 0.55, 0.82) * cos(dot(p, vec3(0.15, 0.55, 0.82)) + 5.2); g += vec3(0.93, -0.30, 0.21) * cos(dot(p, vec3(0.93, -0.30, 0.21)) + 3.3); return g; }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec3 P = vWP * ${freq.toFixed(2)}; float fw = length(fwidth(P));
+          float k1 = clamp(1.4 - fw * 0.9, 0.0, 1.0), k2 = clamp(1.4 - fw * 3.6, 0.0, 1.0);
+          vec3 g = wgrad(P) * k1 + 0.55 * wgrad(P * 4.1 + 7.0) * k2 + 0.3 * wgrad(P * 13.0 + 3.0) * clamp(1.4 - fw * 11.0, 0.0, 1.0);
+          vec3 gv = mat3(viewMatrix) * g; gv -= dot(gv, normal) * normal;
+          normal = normalize(normal - gv * ${(amp * 0.16).toFixed(3)}); }`);
+  };
+  m.customProgramCacheKey = () => 'org' + amp + '_' + freq;
+  return m;
+}
 export function solid(color, o = {}) {
-  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, vertexColors: false }, o));
+  return organic(new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.6, metalness: 0.02, envMapIntensity: 0.6, vertexColors: false }, o)), 0.45, 14);
 }
 export function soft(color, opacity, o = {}) {
-  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.5, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o));
+  return organic(new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.5, metalness: 0, envMapIntensity: 0.12, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false }, o)), 0.6, 7);
 }
 /* Lipid-bilayer material: translucent with fresnel rim, close-up lipid grain,
    and per-pixel CSG ("sub" cones are cut out; "ell" cuts everything inside the soma ellipsoid) so that

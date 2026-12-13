@@ -47,3 +47,11 @@ button:hover{background:#1f3a7c}button.on{background:#2f6df0;border-color:#7fb2f
 .tg{display:block;margin-top:6px;color:#c9d6f2}
 #cardTx{margin:0 0 10px;padding-top:8px;border-top:1px solid rgba(110,160,255,.2)}#cardTx:empty{display:none}
 .tx{color:#d3def7;margin:4px 0;font-size:12px}.tx small{color:#7f93bd}.gb.lnk{display:inline;color:#ffe066;text-transform:none;letter-spacing:0;font-size:12px;text-decoration:underline}
+
+#rheo{left:290px;top:10px;width:300px;padding:8px 12px;font-size:11px;z-index:2}
+.rg{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:5px 0}.rg span{color:#8ea4d0}.rg b{color:#e6efff;font-weight:500}.rg small{color:#7f93bd;font-weight:400}
+#bar{flex-wrap:wrap}
+
+#atTabs{display:flex;gap:6px;margin:0 22px 10px 0}#atTabs button{flex:1;padding:5px;border-radius:7px;border:1px solid #2b4378;background:#0a1330;color:#9fb6de;cursor:pointer}#atTabs button.on{background:#2456c9;color:#fff;border-color:#5b8cff}
+#hsMorph{width:100%;border-radius:8px;border:1px solid #1d2c55;display:block}#hsNeuron,#hsType{width:100%;padding:6px;border-radius:7px;border:1px solid #2b4378;background:#0a1330;color:#fff;margin-bottom:8px}
+.gb.nc{cursor:default}.gb.nc:hover{background:none}
