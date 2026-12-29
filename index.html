@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>Neuron Explorer — inside a living nerve cell</title>
+<meta name="description" content="Fly inside a neuron in 3D, past organelles, proteins and synapses, with Brownian motion and action potentials.">
+<link rel="canonical" href="https://inquilinekea.github.io/neuron-explorer/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Neuron Explorer: inside a living nerve cell">
+<meta property="og:description" content="Fly inside a neuron in 3D, past organelles, proteins and synapses, with Brownian motion and action potentials.">
+<meta property="og:url" content="https://inquilinekea.github.io/neuron-explorer/">
+<meta property="og:image" content="https://thealexkchen.github.io/img/share/neuron-explorer.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/",
@@ -15,6 +24,7 @@
 <div id="labels"></div>
 <div id="reticle"></div>
 <div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Assembling a neuron, molecule by molecule…</p><div class="bar"><i></i></div></div></div>
+<script>if(!(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})()){document.getElementById("loadmsg").id="no3d";document.getElementById("no3d").textContent="This page draws in 3D and needs WebGL, which this browser has switched off. Try another browser, or turn on graphics acceleration in its settings.";document.querySelector("#loading .bar").hidden=true;document.getElementById("no3d").insertAdjacentHTML("afterend",'<p id="loadmsg" hidden></p>')}</script>
 
 <header id="hud">
   <div class="title">NEURON EXPLORER</div>
