@@ -14,7 +14,7 @@ import { buildMore } from './dopamine.js';
 import { initProteome, protCard } from './proteome.js';
 import { initMol, openMol } from './molview.js';
 import { steps, gauss, tumble, buildMRNA, updateMRNA, setGenes, chainOf } from './brownian.js';
-import { buildSpike, updateSpike, fire, setAuto } from './spike.js';
+import { buildSpike, updateSpike, fire, setAuto } from './spike.js?v=fixed-samples-20261230';
 import { initAtlas, cardExtra, selectGene, showGhost, randomGene } from './atlas.js';
 import { buildOrganelles, finishMitos } from './organelles.js';
 import { buildMorphology, buildNeurites, buildTraffic, updateTraffic, MT_R } from './neuron.js';
