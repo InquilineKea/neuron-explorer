@@ -23,7 +23,7 @@
 <canvas id="c"></canvas>
 <div id="labels"></div>
 <div id="reticle"></div>
-<div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Assembling a neuron, molecule by molecule…</p><div class="bar"><i></i></div></div></div>
+<div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Assembling a neuron, molecule by molecule…</p><div class="bar"><i></i></div><p><a href="https://thealexkchen.github.io/network-search.html" style="color:#9be9f4" target="_blank" rel="noopener">Search all sites ↗</a> · <a href="https://inquilinekea.github.io/dopamine-lab/" style="color:#9be9f4" target="_blank" rel="noopener">Dopamine Rust ↗</a></p></div></div>
 <script>if(!(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})()){document.getElementById("loadmsg").id="no3d";document.getElementById("no3d").textContent="This page draws in 3D and needs WebGL, which this browser has switched off. Try another browser, or turn on graphics acceleration in its settings.";document.querySelector("#loading .bar").hidden=true;document.getElementById("no3d").insertAdjacentHTML("afterend",'<p id="loadmsg" hidden></p>')}</script>
 
 <header id="hud">
@@ -33,6 +33,7 @@
 </header>
 
 <aside id="left">
+  <nav aria-label="Research tools" style="font-size:12px;line-height:1.4;margin:0 0 6px;flex-shrink:0"><a href="https://thealexkchen.github.io/network-search.html" target="_blank" rel="noopener" style="color:#9be9f4;text-underline-offset:3px">Search all sites ↗</a><details style="margin-top:4px"><summary style="cursor:pointer;color:#8fc0ff;font-weight:600">Dopamine modeling routes</summary><div style="max-height:32vh;overflow:auto;padding:6px 2px 2px;color:#bbd1ec"><p style="margin:0 0 6px">This scene stages subcellular structures and illustrative dynamics; the following are distinct simulation models, not synchronized views of the same neuron.</p><div style="display:grid;gap:4px"><a href="https://inquilinekea.github.io/dopamine-neuron-sim/" target="_blank" rel="noopener" style="color:#a7e1f4">Traced Neurons · specimen shapes and signaling ↗</a><a href="https://inquilinekea.github.io/snc-msn-dopamine-simulator/" target="_blank" rel="noopener" style="color:#a7e1f4">Spike to Spine · generated circuit ↗</a><a href="https://inquilinekea.github.io/dopamine-lab/" target="_blank" rel="noopener" style="color:#a7e1f4">Dopamine Rust · oxidation dynamics ↗</a><a href="https://inquilinekea.github.io/dopamine-lab/trajectory-atlas.html" target="_blank" rel="noopener" style="color:#a7e1f4">Matched trajectories · archived 6 h solver data ↗</a><a href="https://thealexkchen.github.io/dopamine-workbenches.html" target="_blank" rel="noopener" style="color:#a7e1f4">Dopamine workbench map ↗</a></div></div></details></nav>
   <input id="search" placeholder="Search 180+ structures: kinesin, PSD-95, Golgi…" autocomplete="off">
   <div id="list"></div>
 </aside>
