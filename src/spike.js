@@ -8,7 +8,8 @@ import { Cable, ENa, EK, VREST } from './cable.js';
 
 export const SLOW = 2.2; // simulated ms per real second
 let C, pts, P, N, cv, cx, hist = [], hi = 0, lastFire = -1e9, auto = true, dends = [], spikeN = 0, up = false, vel = null, tA = null;
-const HN = 300, HDT = .05; // history: 15 ms
+const HN = 300, HDT = .05; // 300 samples at exactly 0.05 ms; elapsed span 14.95 ms
+let pendingMs = 0;
 const COL = { na: [1, .78, .25], k: [.55, .5, 1], ax: [.6, 1, .95], ca: [.3, 1, .6] };
 const v01 = (v) => Math.max(0, Math.min(1, (v + 90) / 140));
 
@@ -28,11 +29,17 @@ export function buildSpike(scene, Q) {
   { const a = ax.path.at(13); site('ion_na', a.p.clone().addScaledVector(a.n, 1.5), a.p, 'Na⁺ / K⁺ currents (fire a spike)', 14); W.sites.ion_k = W.sites.ion_na; W.sites.ion_axial = W.sites.ion_na; W.sites.vm = W.sites.ion_na;
     tour('The action potential', a.p.clone().addScaledVector(a.n, 2.6).addScaledVector(a.t, -1.5), ax.path.at(15).p, 'A Hodgkin–Huxley cable model runs live. Orange membrane = depolarised. Yellow dots: Na⁺ rushing in through Nav channels; violet: K⁺ leaving through Kv channels; cyan: the axial current that carries the depolarisation forward. The carriers are ions, not electrons.'); }
   cv = document.getElementById('scope'); cx = cv.getContext('2d');
+  const button = document.createElement('button');
+  button.type = 'button'; button.textContent = 'Download sampled traces (CSV)';
+  button.title = 'Four probe voltages, AIS currents and gate states; numeric model samples, not recorded physiology';
+  button.style.cssText = 'font:inherit;color:#b8edfb;background:#172841;border:1px solid #38536b;border-radius:5px;padding:5px 8px;margin:4px 0;cursor:pointer';
+  button.addEventListener('click', exportScope);
+  document.getElementById('scopeTxt').after(button);
   C.step(2);
   const pre = +new URLSearchParams(location.search).get('ap'); // ?ap=3.5 starts 3.5 ms into a spike (for screenshots)
   if (pre > 0) { fire(); lastFire = performance.now() + 1e7; advance(pre); }
 }
-export function fire() { if (W.DA) C.pulse(160, 1); else C.synapse(60); lastFire = performance.now(); tA = null; vel = null; }
+export function fire() { if (!C) return; if (W.DA) C.pulse(160, 1); else C.synapse(60); lastFire = performance.now(); tA = null; vel = null; }
 export const setAuto = (v) => { auto = v; };
 
 function spawn(p, rng) {
@@ -60,6 +67,7 @@ function spawn(p, rng) {
 }
 
 export function updateSpike(dt, visible) {
+  if (!C) return;
   const now = performance.now();
   if (auto && now - lastFire > (W.DA ? 5200 : 6500)) fire();
   // integrate, sampling the probes every HDT ms
@@ -81,16 +89,41 @@ export function updateSpike(dt, visible) {
   if (visible) draw(pr);
 }
 
+// Frame rates must not determine the sample interval or the integration
+// duration. Consume only full observation bins and carry the remainder to
+// the next frame. Cable.step uses its existing 0.0005 ms internal timestep.
 function advance(ms) {
-  let rem = ms; const pr = probes();
-  while (rem > 1e-6) {
-    const h = Math.min(HDT, rem); C.step(h); rem -= h;
+  if (!Number.isFinite(ms) || ms <= 0) return;
+  pendingMs += ms;
+  const pr = probes();
+  while (pendingMs + 1e-10 >= HDT) {
+    pendingMs = Math.max(0, pendingMs - HDT);
+    const t0 = C.t, vA = C.V[pr[2].i], vEnd = C.V[pr[3].i];
+    C.step(HDT);
     const iA = pr[2].i;
-    hist[hi] = { v: pr.map(p => C.V[p.i]), na: C.INa[iA], k: C.IK[iA], m: C.m[iA], h: C.h[iA], n: C.n[iA] }; hi = (hi + 1) % HN;
+    hist[hi] = { t: C.t, v: pr.map(p => C.V[p.i]), na: C.INa[iA], k: C.IK[iA], m: C.m[iA], h: C.h[iA], n: C.n[iA] }; hi = (hi + 1) % HN;
     const vs = C.V[C.iS]; if (!up && vs > -10) { up = true; spikeN++; } if (up && vs < -45) up = false;
-    // conduction time between the initial segment and the far axon
-    if (tA === null && C.V[pr[2].i] > -20) tA = C.t; if (tA !== null && vel === null && C.V[pr[3].i] > -20) vel = C.t - tA;
+    // Crossing estimates use actual adjacent observed times; reject a distal
+    // threshold event that precedes the measured AIS event.
+    const crossing = (before, after) => before <= -20 && after > -20
+      ? t0 + (C.t - t0) * (-20 - before) / (after - before) : null;
+    const ta = crossing(vA, C.V[iA]), tb = crossing(vEnd, C.V[pr[3].i]);
+    if (tA === null && ta !== null) tA = ta;
+    if (vel === null && tb !== null && tA !== null && tb >= tA) vel = tb - tA;
   }
+}
+function scopeRows() {
+  return Array.from({length: HN}, (_, k) => hist[(hi + k) % HN]).filter(Boolean);
+}
+function exportScope() {
+  const samples = scopeRows();
+  if (!samples.length) return;
+  const header = 'time_ms,cell_template,dendrite_mV,soma_mV,AIS_mV,axon_end_mV,AIS_INa_uA_cm2,AIS_IK_uA_cm2,AIS_m,AIS_h,AIS_n';
+  const body = [header, ...samples.map(e => [e.t, W.DA ? 'SNc dopamine' : 'cortical pyramidal', ...e.v, e.na, e.k, e.m, e.h, e.n].join(','))].join('\r\n');
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(new Blob([body], {type:'text/csv'}));
+  link.href = url; link.download = 'neuron-explorer-HH-trace-' + C.t.toFixed(2) + 'ms.csv'; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
 function probes() { return [{ i: C.synI, n: 'dendrite', c: '#4ade80' }, { i: C.iS, n: 'soma', c: '#60a5fa' }, { i: C.axonI(14), n: 'initial segment', c: '#fbbf24' }, { i: C.axonI(W.axon.len - 6), n: 'axon end', c: '#f472b6' }]; }
@@ -102,10 +135,10 @@ function draw(pr) {
   // 1: membrane potential at four sites
   frame(2, 92, 'V (mV) · last 15 ms', [-65, 0, 40], -85, 55);
   pr.forEach((p, j) => plot(2, 92, -85, 55, e => e.v[j], p.c));
-  let lx = 150; pr.forEach(p => { g.fillStyle = p.c; g.fillText(p.n, lx, 12); lx += g.measureText(p.n).width + 8; });
+  let lx = 150; pr.forEach((p,j) => { if(j===2) lx=150; g.fillStyle = p.c; g.fillText(p.n, lx, j<2?12:23); lx += g.measureText(p.n).width + 8; });
   // 2: currents at the initial segment
-  frame(100, 62, 'I at initial segment (µA/cm²)', [0], -1, 1);
-  let mx = 50; for (const e of hist) if (e) mx = Math.max(mx, -e.na, e.k);
+  let mx = 50; for (const e of hist) if (e) mx = Math.max(mx, Math.abs(e.na), Math.abs(e.k));
+  frame(100, 62, `AIS currents ±${mx.toFixed(0)} µA/cm²`, [0], -1, 1);
   plot(100, 62, -1, 1, e => e.na / mx, '#fbbf24'); plot(100, 62, -1, 1, e => e.k / mx, '#a78bfa');
   g.fillStyle = '#fbbf24'; g.fillText('I_Na (inward)', 190, 110); g.fillStyle = '#a78bfa'; g.fillText('I_K (outward)', 262, 110);
   // 3: gates
@@ -118,6 +151,6 @@ function draw(pr) {
   for (let i = 0; i < C.N; i++) { const t = C.type[i]; if (t === 'myelin' || t === 'soma' || t === 'ais') { g.fillStyle = t === 'myelin' ? 'rgba(245,230,184,.13)' : t === 'soma' ? 'rgba(96,165,250,.3)' : 'rgba(251,191,36,.16)'; g.fillRect(X(i) - 1, y0 + 12, X(1) - X(0) + 1.5, hh - 12); } }
   g.strokeStyle = '#fff'; g.beginPath(); for (let i = 0; i < C.N; i++) { const y = y0 + hh - (Math.max(-85, Math.min(55, C.V[i])) + 85) / 140 * hh; i ? g.lineTo(X(i), y) : g.moveTo(X(i), y); } g.stroke();
   const el = document.getElementById('scopeTxt');
-  if (el && (draw.k = (draw.k || 0) + 1) % 10 === 0) el.textContent = `t = ${C.t.toFixed(1)} ms · soma ${C.V[C.iS].toFixed(0)} mV · ${spikeN} spikes` + (vel ? ` · initial segment → axon end in ${vel.toFixed(2)} ms` : '');
+  if (el && (draw.k = (draw.k || 0) + 1) % 10 === 0) { const rows=scopeRows(); el.textContent = `t = ${C.t.toFixed(1)} ms · soma ${C.V[C.iS].toFixed(0)} mV · ${spikeN} spikes · ${rows.length} samples (${rows.length > 1 ? (rows.at(-1).t - rows[0].t).toFixed(2) : '0'} ms span)` + (vel !== null ? ` · AIS → axon end: ${vel.toFixed(2)} ms (−20 mV crossings, model geometry)` : ''); }
 }
 export const spikeState = () => ({ t: C.t, vs: C.V[C.iS], spikeN, vel, E: { ENa, EK, VREST } });
