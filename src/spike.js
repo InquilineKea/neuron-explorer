@@ -119,7 +119,7 @@ function exportScope() {
   const samples = scopeRows();
   if (!samples.length) return;
   const header = 'time_ms,cell_template,dendrite_mV,soma_mV,AIS_mV,axon_end_mV,AIS_INa_uA_cm2,AIS_IK_uA_cm2,AIS_m,AIS_h,AIS_n';
-  const body = [header, ...samples.map(e => [e.t, W.DA ? 'SNc dopamine' : 'cortical pyramidal', ...e.v, e.na, e.k, e.m, e.h, e.n].join(','))].join('\r\n');
+  const body = [header, ...samples.map(e => [e.t, W.CELL || (W.DA ? 'da' : 'pyr'), ...e.v, e.na, e.k, e.m, e.h, e.n].join(','))].join('\r\n');
   const link = document.createElement('a');
   const url = URL.createObjectURL(new Blob([body], {type:'text/csv'}));
   link.href = url; link.download = 'neuron-explorer-HH-trace-' + C.t.toFixed(2) + 'ms.csv'; link.click();
