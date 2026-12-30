@@ -23,7 +23,7 @@
 <canvas id="c"></canvas>
 <div id="labels"></div>
 <div id="reticle"></div>
-<div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Assembling a neuron, molecule by molecule…</p><div class="bar"><i></i></div><p><a href="https://thealexkchen.github.io/network-search.html" style="color:#9be9f4" target="_blank" rel="noopener">Search all sites ↗</a> · <a href="https://inquilinekea.github.io/dopamine-lab/" style="color:#9be9f4" target="_blank" rel="noopener">Dopamine Rust ↗</a></p></div></div>
+<div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Assembling a neuron, molecule by molecule…</p><div class="bar"><i></i></div><p><a href="https://thealexkchen.github.io/network-search.html" style="color:#9be9f4" target="_blank" rel="noopener">Search all sites ↗</a> · <a href="https://inquilinekea.github.io/dopamine-lab/" style="color:#9be9f4" target="_blank" rel="noopener">Dopamine Rust ↗</a> · <a href="biophysics.html" style="color:#9be9f4">Open 2D cable lab (no WebGL) ↗</a></p></div></div>
 <script>if(!(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})()){document.getElementById("loadmsg").id="no3d";document.getElementById("no3d").textContent="This page draws in 3D and needs WebGL, which this browser has switched off. Try another browser, or turn on graphics acceleration in its settings.";document.querySelector("#loading .bar").hidden=true;document.getElementById("no3d").insertAdjacentHTML("afterend",'<p id="loadmsg" hidden></p>')}</script>
 
 <header id="hud">
@@ -75,7 +75,7 @@
   <button id="bProt" title="Protein atlas: measured brain protein abundance and the make-up of the postsynaptic density">Proteins</button>
   <button id="bRheo" title="Viscosity, diffusion and stiffness of the compartment you are in">Rheology</button>
   <button id="bScope" title="Live membrane potential, ionic currents and channel gates">Biophysics</button>
-  <button id="bAP" title="Fire an action potential down the axon">Fire spike</button>
+  <button id="bAP" title="Fire an action potential down the axon">Fire spike</button><a href="biophysics.html" title="Run the actual cable solver without WebGL" style="color:#9be9f4;font-size:12px">2D cable lab ↗</a>
   <label>Speed <input id="speed" type="range" min="0" max="1" step="0.001" value="0.5"><span id="speedv"></span></label>
   <label><input id="tLabels" type="checkbox" checked> Labels</label>
   <label><input id="tCrowd" type="checkbox" checked> Crowd</label>
