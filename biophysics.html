@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neuron Explorer | Electrical propagation microscope</title><meta name="description" content="GPU-independent oscilloscope for the actual Neuron Explorer Hodgkin–Huxley cable solver. Compare equivalent axon geometries and export voltage, current and channel gate traces.">
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#090f1f;color:#dbeafe}*{box-sizing:border-box}body{margin:auto;max-width:1100px;padding:clamp(12px,3vw,36px)}a{color:#8ee6fa}h1{font-size:clamp(1.6rem,4vw,2.7rem);line-height:1.1;margin:.5rem 0}p{line-height:1.6;color:#aec2db}.panel{border:1px solid #354763;border-radius:14px;padding:16px;background:#101b31;margin:1rem 0}label{display:grid;gap:6px;font-size:.87rem;color:#bed2e7}select,input,button{font:inherit;color:inherit;background:#16273f;border:1px solid #486386;border-radius:6px;padding:.5rem}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button.primary{background:#87ebd8;color:#09201e;font-weight:700}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}canvas{width:100%;height:auto;display:block;background:#0a1428;border-radius:6px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}.metrics output{display:block;color:#fff;font-size:1.45rem;font-variant-numeric:tabular-nums}.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.9rem}.legend b{color:var(--c)}.muted{font-size:.86rem;color:#b0c2da}#status{min-height:1.6em}nav{display:flex;gap:1rem;flex-wrap:wrap}
+</style></head><body><nav><a href="./?cell=da&scope=1">3D Neuron Explorer ↗</a><a href="https://inquilinekea.github.io/dopamine-neuron-sim/">Traced Neurons ↗</a><a href="https://thealexkchen.github.io/dopamine-workbenches.html">Dopamine workbenches ↗</a></nav>
+<h1>Electrical propagation microscope</h1>
+<p>Watch a real numerical experiment in the same <a href="https://github.com/InquilineKea/neuron-explorer/blob/main/src/cable.js">Hodgkin–Huxley cable solver</a> used by the 3D neuron, even on devices without WebGL. This panel uses an equivalent dendrite, soma and axon (141 compartments), sampled every 0.05 simulated ms; currents and gates are model outputs, not electrophysiology recordings.</p>
+<section class="panel"><div class="grid"><label>Axon geometry<select id="geometry"><option value="bare">Unmyelinated example (DA-like)</option><option value="myelin">Myelinated example</option></select></label><label>Stimulus<select id="kind"><option value="pulse">Somatic 1 ms current density</option><option value="synapse">Dendritic alpha conductance</option></select></label><label>Stimulus magnitude <span id="unit">µA/cm²</span><input id="magnitude" type="number" min="0" max="240" step="10" value="160"></label><label>Observed duration (ms)<select id="duration"><option>12</option><option selected>16</option><option>24</option></select></label></div>
+<p><button id="run" class="primary">Run fresh experiment</button> <button id="download" disabled>Download numerical CSV</button></p><p id="status" aria-live="polite">Ready.</p>
+<div class="metrics"><div>Peak soma speed-independent<output id="max">—</output></div><div>Soma upward crossings −10 mV<output id="count">—</output></div><div>AIS → end threshold delay<output id="delay">—</output></div><div>Samples<output id="samples">—</output></div></div></section>
+<section class="panel"><h2>Measured in the model</h2><div class="legend"><b style="--c:#4ade80">Dendrite</b><b style="--c:#60a5fa">Soma</b><b style="--c:#fbbf24">Initial segment</b><b style="--c:#f472b6">Axon end</b></div><canvas id="chart" width="1000" height="650" role="img" aria-label="Three numerical plots: four-site membrane voltages, signed sodium and potassium currents at the initial segment, and m h n gates."></canvas><p class="muted">AIS times use linearly interpolated upward crossings of −20 mV. The first distal crossing is matched only after an AIS crossing. No modeled crossing is not proof of biological conduction failure. Gates are dimensionless; inward sodium current is negative, outward potassium current positive. All trace axes use actual time and signed current units.</p></section>
+<section class="panel"><h2>What this experiment can and cannot answer</h2><p>Both configurations share the same cable equations and fixed numerical coefficients. Dendrite length 70 and axon length 100 are representative compressed model coordinates, not a trace of a real human or a specific specimen. The unmyelinated default is prompted with somatic current; pyramidal-style synaptic stimulation may be selected independently. The model uses squid-axon kinetics with a Q10 acceleration, deliberately simplified coupling, and never predicts a patient's firing behavior. No dopamine-specific ion-channel pharmacology or biological axon speed is inferred from this demonstration.</p><p class="muted">Primary mathematical reference: <a href="https://doi.org/10.1113/jphysiol.1952.sp004764">Hodgkin &amp; Huxley, 1952</a>. Model details remain in the original solver comments.</p></section>
+<script type="module">
+import {Cable} from './src/cable.js';
+const $=id=>document.getElementById(id), h=.05;
+let data=[], protocol=null, active=false;
+const cvs=$('chart'), ctx=cvs.getContext('2d');
+function draw(){
+ const W=cvs.width, H=cvs.height, L=65,R=25;ctx.clearRect(0,0,W,H);ctx.font='16px system-ui';ctx.lineWidth=1;
+ const duration=protocol?.duration||16;
+ const panel=(title,y,height,lo,hi,series)=>{
+  ctx.fillStyle='#101d33';ctx.fillRect(L,y,W-L-R,height);ctx.fillStyle='#9db3d4';ctx.fillText(title,L,y-10);
+  for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4, yy=y+height*(1-i/4);ctx.strokeStyle='#29405b';ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();ctx.fillStyle='#9db3d4';ctx.fillText(Number(v.toPrecision(3)),5,yy+5);}
+  for(let j=0;j<=4;j++){const x=L+(W-L-R)*j/4;ctx.strokeStyle='#29405b';ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y+height);ctx.stroke();ctx.fillStyle='#9db3d4';ctx.fillText((duration*j/4).toFixed(1)+' ms',x-16,y+height+19);}
+  for(const [key,color] of series){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.beginPath();data.forEach((r,i)=>{const x=L+(W-L-R)*r.time/duration,yy=y+height*(1-(r[key]-lo)/(hi-lo));if(i)ctx.lineTo(x,yy);else ctx.moveTo(x,yy)});ctx.stroke();}
+ };
+ const current=Math.max(50,...data.flatMap(r=>[Math.abs(r.na),Math.abs(r.k)]));const vmin=Math.min(-85,...data.flatMap(r=>[r.dend,r.soma,r.ais,r.end])),vmax=Math.max(55,...data.flatMap(r=>[r.dend,r.soma,r.ais,r.end]));
+ panel('Membrane potential (mV)',40,175,vmin,vmax,[['dend','#4ade80'],['soma','#60a5fa'],['ais','#fbbf24'],['end','#f472b6']]);
+ panel('Initial segment: sodium (gold) and potassium (purple) current (µA/cm²)',275,130,-current,current,[['na','#fbbf24'],['k','#a78bfa']]);
+ panel('Initial segment: gate m (gold), h (red), n (purple)',465,130,0,1,[['m','#fbbf24'],['h','#f87171'],['n','#a78bfa']]);
+}
+$('kind').onchange=()=>{const pulse=$('kind').value==='pulse';$('unit').textContent=pulse?'µA/cm²':'mS/cm²';$('magnitude').value=pulse?160:60;$('magnitude').max=pulse?240:100;};
+function sample(c,pr,start){return {time:c.t-start,dend:c.V[pr[0]],soma:c.V[pr[1]],ais:c.V[pr[2]],end:c.V[pr[3]],na:c.INa[pr[2]],k:c.IK[pr[2]],m:c.m[pr[2]],h:c.h[pr[2]],n:c.n[pr[2]]};}
+function crossing(a,b,key,threshold){return a[key]<=threshold&&b[key]>threshold?a.time+(b.time-a.time)*(threshold-a[key])/(b[key]-a[key]):null;}
+$('run').onclick=async()=>{
+ if(active)return;
+ active=true;$('run').disabled=true;$('download').disabled=true;data=[];
+ const pulse=$('kind').value==='pulse',mag=Math.max(0,Math.min(pulse?240:100,Number($('magnitude').value)||0)),duration=Number($('duration').value),geometry=$('geometry').value;
+ $('magnitude').value=mag;protocol={geometry,kind:pulse?'somatic_current':'dendritic_conductance',mag,duration};
+ try{
+ const c=new Cable({dendLen:70,axonLen:100,ais:[7.5,20],internodes:geometry==='myelin'?[[22,42],[44,64],[66,86]]:[]});
+ const pr=[c.synI,c.iS,c.axonI(14),c.axonI(94)];
+ c.step(2);const start=c.t;
+ data.push(sample(c,pr,start));if(pulse)c.pulse(mag,1);else c.synapse(mag);
+ for(let i=1;i<=Math.round(duration/h);i++){c.step(h);data.push(sample(c,pr,start));if(i%20===0){$('status').textContent='Integrating '+(i*h).toFixed(1)+' / '+duration+' simulated ms…';draw();await new Promise(requestAnimationFrame);}}
+ if(!data.every(r=>Object.values(r).every(Number.isFinite)))throw new Error('Non-finite model state; no CSV exported.');
+ let ta=null,tb=null,count=0;for(let i=1;i<data.length;i++){const a=data[i-1],b=data[i];const t=crossing(a,b,'ais',-20),u=crossing(a,b,'end',-20);if(ta===null&&t!==null)ta=t;if(tb===null&&ta!==null&&u!==null&&u>=ta)tb=u;if(crossing(a,b,'soma',-10)!==null)count++;}
+ $('max').textContent=Math.max(...data.map(r=>r.soma)).toFixed(2)+' mV';$('count').textContent=count;$('delay').textContent=tb===null?'No pair':(tb-ta).toFixed(3)+' ms';$('samples').textContent=data.length;
+ draw();$('status').textContent='Complete: '+data.length+' actual cable samples, '+geometry+' geometry, '+mag+' '+(pulse?'µA/cm²':'mS/cm²')+'.';$('download').disabled=false;
+ }catch(error){$('status').textContent=error.message;}finally{active=false;$('run').disabled=false;}
+};
+$('download').onclick=()=>{if(!data.length)return;const header='time_ms,geometry,stimulus,magnitude,dendrite_mV,soma_mV,AIS_mV,axon_end_mV,AIS_INa_uA_cm2,AIS_IK_uA_cm2,AIS_m,AIS_h,AIS_n';const rows=data.map(r=>[r.time,protocol.geometry,protocol.kind,protocol.mag,r.dend,r.soma,r.ais,r.end,r.na,r.k,r.m,r.h,r.n].join(','));const a=document.createElement('a');const u=URL.createObjectURL(new Blob([[header,...rows].join('\r\n')],{type:'text/csv'}));a.href=u;a.download='neuron-explorer-cable-trace.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),5000);};
+draw();
+</script></body></html>
