@@ -17,8 +17,8 @@
     "The same cell doing signalling, on shapes traced from real neurons."
   ],
   [
-    "https://inquilinekea.github.io/genes-encoding-brain-proteins/",
-    "Genes Encoding Brain Proteins",
+    "https://inquilinekea.github.io/intelligence-neuronal-complexity-atlas/",
+    "Genetics of Intelligence and Neuronal Complexity",
     "The genes behind the proteins drawn here."
   ],
   [
