@@ -46,7 +46,7 @@
   <div class="sT">Membrane biophysics · Hodgkin–Huxley cable model, running live</div>
   <canvas id="scope" width="372" height="292"></canvas>
   <div id="scopeTxt"></div>
-  <div class="sN">C·dV/dt = −g<sub>Na</sub>m³h(V−E<sub>Na</sub>) − g<sub>K</sub>n⁴(V−E<sub>K</sub>) − g<sub>L</sub>(V−E<sub>L</sub>) + axial current. Slowed about 450×. Charge is carried by <b>ions</b> (<span style="color:#fbbf24">Na⁺ in</span>, <span style="color:#a78bfa">K⁺ out</span>, <span style="color:#99fff2">axial current</span>), not electrons. Squid-axon kinetics on a lumped cable: timing and shapes are simulated, distances are not to scale.</div>
+  <div class="sN">C·dV/dt = −g<sub>Na</sub>m³h(V−E<sub>Na</sub>) − g<sub>K</sub>n⁴(V−E<sub>K</sub>) − g<sub>L</sub>(V−E<sub>L</sub>) + axial current. Slowed about 450×. The oscilloscope records every 0.05 simulated ms regardless of display frame rate; exported rows are model samples. Charge is carried by <b>ions</b> (<span style="color:#fbbf24">Na⁺ in</span>, <span style="color:#a78bfa">K⁺ out</span>, <span style="color:#99fff2">axial current</span>), not electrons. Squid-axon kinetics on a lumped cable: timing and shapes are simulated, distances are not to scale.</div>
   <label class="tg"><input id="tAuto" type="checkbox" checked> Fire automatically</label>
 </aside>
 <aside id="card" hidden>
@@ -98,7 +98,7 @@
   </div>
 </div>
 <div id="tip" hidden></div>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=fixed-samples-20261230"></script>
     <script src="related.js" defer></script>
   </body>
 </html>
