@@ -43,13 +43,16 @@ scene.add(new THREE.HemisphereLight(0xbfd6ff, 0x1a1026, 0.38));
 const sun = new THREE.DirectionalLight(0xffe9cf, 2.1); sun.position.set(.5, 1, .7); scene.add(sun);
 const lamp = new THREE.PointLight(0xffffff, 0.9, 0, 0); camera.add(lamp);
 // post-processing: ambient occlusion (N8AO) -> bloom -> tone map -> FXAA + grade
-const composer = new EffectComposer(renderer);
-const aoPass = new N8AOPass(scene, camera, 2, 2); composer.addPass(aoPass);
+let composer=null,aoPass=null,dof=null,bloom=null,grade=null;
+let fxOn=url.get('fx')==='1';
+if (fxOn) try {
+composer = new EffectComposer(renderer);
+aoPass = new N8AOPass(scene, camera, 2, 2); composer.addPass(aoPass);
 Object.assign(aoPass.configuration, { screenSpaceRadius: true, aoRadius: 26, distanceFalloff: 0.25, intensity: 3.2, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false, logarithmicDepthBuffer: true, color: new THREE.Color(0x05030c) });
 aoPass.setQualityMode('Medium');
 // depth of field: a macro-lens look. Focus follows whatever sits in the middle of the view (sampled in the
 // vertex shader), blur grows with relative defocus so it behaves the same at nm and µm scales.
-const dof = new ShaderPass({
+dof = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, uFar: { value: 900 }, uPx: { value: new THREE.Vector2(1, 1) }, uMax: { value: 9 }, uFocus: { value: 0 } },
   vertexShader: `uniform sampler2D tDepth; uniform float uFar, uFocus; varying vec2 vUv; varying float vF;
     void main() { vUv = uv; float a = 0.0, n = 0.0;
@@ -65,9 +68,9 @@ const dof = new ShaderPass({
 });
 dof.uniforms.tDepth.value = aoPass.beautyRenderTarget.depthTexture; composer.addPass(dof);
 dof.enabled = url.get('dof') === '1'; // off by default: it costs sharpness on the molecules
-const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.26, 0.7, 0.95); composer.addPass(bloom);
+bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.26, 0.7, 0.95); composer.addPass(bloom);
 composer.addPass(new OutputPass());
-const grade = new ShaderPass({
+grade = new ShaderPass({
   uniforms: { tDiffuse: { value: null }, resolution: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 } },
   vertexShader: FXAAShader.vertexShader,
   fragmentShader: FXAAShader.fragmentShader.replace('void main()', 'uniform float uTime;\nvoid main()').replace(/\}\s*$/, `
@@ -82,11 +85,11 @@ const grade = new ShaderPass({
 });
 composer.addPass(grade);
 if (url.get('ao') === '0') aoPass.configuration.intensity = 0; if (url.get('bloom') === '0') bloom.enabled = false; if (url.get('aodbg')) aoPass.setDisplayMode(url.get('aodbg'));
-let fxOn = url.get('fx') === '1';
+} catch(e) { console.warn('Failed to initialize optional visual effects',e); fxOn=false;composer=null;aoPass=null;dof=null;bloom=null;grade=null; }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault(); stopped=true; window.NEPortable?.('3D graphics context was lost. Switched to the portable solver.');});
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
-  grade.uniforms.resolution.value.set(1 / (w * PR), 1 / (h * PR)); W.uRes.value.set(w * PR, h * PR); dof.uniforms.uPx.value.set(1 / w, 1 / h); dof.uniforms.uMax.value = Math.max(5, h / 95); dof.uniforms.tDepth.value = aoPass.beautyRenderTarget.depthTexture; camera.aspect = w / h; camera.updateProjectionMatrix();
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); W.uRes.value.set(w*PR,h*PR);
+ if(fxOn&&composer){composer.setPixelRatio(PR); composer.setSize(w,h);grade.uniforms.resolution.value.set(1/(w*PR),1/(h*PR));dof.uniforms.uPx.value.set(1/w,1/h);dof.uniforms.uMax.value=Math.max(5,h/95);dof.uniforms.tDepth.value=aoPass.beautyRenderTarget.depthTexture;}camera.aspect=w/h;camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
@@ -352,7 +355,7 @@ $('cardTx').onclick = (e) => { const g = e.target.closest('.gb'); if (g) selectG
 $('bAtlas').onclick = () => { const a = $('atlas'); a.hidden = !a.hidden; if (!a.hidden) { $('card').hidden = true; $('prot').hidden = true; } };
 $('bProt').onclick = () => { const a = $('prot'); a.hidden = !a.hidden; if (!a.hidden) { $('card').hidden = true; $('atlas').hidden = true; } };
 $('tXray').checked = W.XRAY; $('tXray').onchange = (e) => { localStorage.setItem('neXray', e.target.checked ? '1' : '0'); url.delete('xray'); location.search = url.toString(); };
-$('tFx').checked = fxOn; $('tFx').onchange = (e) => { fxOn = e.target.checked; localStorage.setItem('neFX', fxOn ? '1' : '0'); };
+$('tFx').checked = fxOn; $('tFx').onchange = (e) => { url.set('fx',e.target.checked?'1':'0'); location.search=url.toString(); };
 $('bRheo').onclick = () => { const r = $('rheo'); r.hidden = !r.hidden; rheoKey = ''; localStorage.setItem('neRheo', r.hidden ? '0' : '1'); $('bRheo').classList.toggle('on', !r.hidden); };
 $('rheo').hidden = localStorage.getItem('neRheo') !== '1'; $('bRheo').classList.toggle('on', !$('rheo').hidden);
 $('tDrag').checked = dragOn; $('tDrag').onchange = (e) => { dragOn = e.target.checked; localStorage.setItem('neDrag', dragOn ? '1' : '0'); };
@@ -385,7 +388,7 @@ function tick(now) {
   const fd = loc.key === 'ecs' || loc.key === 'oligo' ? .0055 : loc.key === 'soma' || loc.key === 'nucleus' || loc.key === 'nucleolus' ? .03 : .045; fogD += (fd - fogD) * Math.min(1, dt * 2); scene.fog.density = fogD;
   _fogC.set(FOGC[loc.key] ?? (loc.crowd ? 0x0a1d2c : 0x060a1a)); BG.lerp(_fogC, Math.min(1, dt * 2.5)); scene.fog.color.copy(BG);
   updateLOD(camera.position);
-  grade.uniforms.uTime.value = t % 10;
+  if(grade)grade.uniforms.uTime.value = t % 10;
   if (fxOn) { try { composer.render(dt); } catch(e) { console.warn('Optional effects disabled',e);fxOn=false;$('tFx').checked=false;renderer.setRenderTarget(null);renderer.render(scene,camera); } } else renderer.render(scene,camera);
   updateLabels();
   if (frame % 6 === 0) {

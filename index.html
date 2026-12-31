@@ -80,7 +80,7 @@
   <label><input id="tLabels" type="checkbox" checked> Labels</label>
   <label><input id="tCrowd" type="checkbox" checked> Crowd</label>
   <label title="See-through glass membranes instead of solid ones (reloads)"><input id="tXray" type="checkbox"> X-ray</label>
-  <label title="Ambient occlusion, bloom, anti-aliasing"><input id="tFx" type="checkbox"> Effects</label>
+  <label title="Optional ambient occlusion and bloom (reloads; higher GPU demand)"><input id="tFx" type="checkbox"> Effects</label>
   <label>Cell <select id="cell" title="Which neuron the model is built as (reloads)"><option value="pyr">Cortical pyramidal</option><option value="da">Dopamine (substantia nigra)</option></select></label>
   <label>Detail <select id="qual"><option value="0.4">Low</option><option value="0.7">Medium</option><option value="1">High</option></select></label>
   <button id="bPause" title="Pause simulated motion, not navigation">Pause motion</button><button id="bHelp">?</button>
@@ -125,7 +125,7 @@ window.NEPortable = async (reason)=>{
 const supports3d=()=>{try{const c=document.createElement('canvas'),gl=c.getContext('webgl2');if(!gl)return false;gl.getExtension('WEBGL_lose_context')?.loseContext();return true}catch{return false;}};
 if(params.get('mode')==='2d') window.NEPortable('Portable 2D mode selected; no WebGL required.');
 else if(!supports3d()) window.NEPortable('WebGL2 is unavailable here. Switched automatically to the GPU-independent animated model.');
-else import('./src/main.js?v=neuron-repair-20261231').catch(e=>window.NEPortable('3D initialization failed ('+e.message+'). The numerical model is still available below.'));
+else import('./src/main.js?v=neuron-repair-20261231b').catch(e=>window.NEPortable('3D initialization failed ('+e.message+'). The numerical model is still available below.'));
 </script>
     <script src="related.js" defer></script>
   </body>
