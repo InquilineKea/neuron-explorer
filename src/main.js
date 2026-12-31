@@ -8,26 +8,26 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { N8AOPass } from 'n8ao';
-import { RHEO, rheoFor, rheoCard, rheoPanel } from './rheology.js';
+import { RHEO, rheoFor, rheoCard, rheoPanel } from './rheology.js?v=20261231';
 import { buildExtras, updateExtras } from './extras.js';
 import { buildMore } from './dopamine.js';
 import { initProteome, protCard } from './proteome.js';
 import { initMol, openMol } from './molview.js';
-import { steps, gauss, tumble, buildMRNA, updateMRNA, setGenes, chainOf } from './brownian.js';
-import { buildSpike, updateSpike, fire, setAuto } from './spike.js?v=fixed-samples-20261230';
+import { steps, gauss, tumble, buildMRNA, updateMRNA, setGenes, chainOf } from './brownian.js?v=20261231';
+import { buildSpike, updateSpike, fire, setAuto } from './spike.js?v=neuron-repair-20261231';
 import { initAtlas, cardExtra, selectGene, showGhost, randomGene } from './atlas.js';
 import { buildOrganelles, finishMitos } from './organelles.js';
 import { buildMorphology, buildNeurites, buildTraffic, updateTraffic, MT_R } from './neuron.js';
 
 const $ = (id) => document.getElementById(id);
 const url = new URLSearchParams(location.search);
-W.Q = clamp(parseFloat(url.get('q') || localStorage.getItem('neQ') || '0.7'), 0.25, 1.5);
+W.Q = clamp(parseFloat(url.get('q') || localStorage.getItem('neQ') || '0.4') || .4, 0.25, 1);
 $('qual').value = String([0.4, 0.7, 1].reduce((a, b) => Math.abs(b - W.Q) < Math.abs(a - W.Q) ? b : a));
 
 // ---------------------------------------------------------------- renderer
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
-const PR = Math.min(devicePixelRatio, 1.5); renderer.setPixelRatio(PR);
+const PR = Math.min(devicePixelRatio, 1.25); renderer.setPixelRatio(PR);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 const scene = W.scene = new THREE.Scene(); const BG = new THREE.Color(0x060a1a);
 scene.background = BG; scene.fog = new THREE.FogExp2(BG.getHex(), 0.006);
@@ -82,13 +82,15 @@ const grade = new ShaderPass({
 });
 composer.addPass(grade);
 if (url.get('ao') === '0') aoPass.configuration.intensity = 0; if (url.get('bloom') === '0') bloom.enabled = false; if (url.get('aodbg')) aoPass.setDisplayMode(url.get('aodbg'));
-let fxOn = url.get('fx') !== '0' && localStorage.getItem('neFX') !== '0';
+let fxOn = url.get('fx') === '1';
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault(); stopped=true; window.NEPortable?.('3D graphics context was lost. Switched to the portable solver.');});
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); composer.setPixelRatio(PR); composer.setSize(w, h);
   grade.uniforms.resolution.value.set(1 / (w * PR), 1 / (h * PR)); W.uRes.value.set(w * PR, h * PR); dof.uniforms.uPx.value.set(1 / w, 1 / h); dof.uniforms.uMax.value = Math.max(5, h / 95); dof.uniforms.tDepth.value = aoPass.beautyRenderTarget.depthTexture; camera.aspect = w / h; camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
 
+let stopped=false, paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let rh = RHEO.ecs, crowdT = 0, dragOn = localStorage.getItem('neDrag') !== '0', rheoKey = '';
 // ---------------------------------------------------------------- build the cell
 function build() {
@@ -171,11 +173,11 @@ function buildSparks() {
 function updateSparks(dt) {
   const c = camera.position; let best = null, bd = 9;
   for (const b of W.boutons) { const d = b.az.distanceTo(c); if (d < bd) { bd = d; best = b; } }
-  sparks.glu.visible = sparks.ca.visible = !!best; if (!best) return;
-  sparks.t = (sparks.t + dt / 2.6) % 1; const t = sparks.t, b = best, ax = b.axis;
+  sparks.glu.visible = sparks.ca.visible = !!best && best.kind === 'glu'; if (!best || best.kind !== 'glu') return;
+  sparks.elapsed=(sparks.elapsed||0)+dt; sparks.t = (sparks.t + dt / 2.6) % 1; const t = sparks.t, b = best, ax = b.axis;
   const ex = (Math.abs(ax.y) < .9 ? V3(0, 1, 0) : V3(1, 0, 0)).cross(ax).normalize(), ez = ax.clone().cross(ex), sp = W.spines.find(s => s.bt === b), Rs = .6 * b.r;
   const set = (P, f) => { const a = P.geometry.attributes.position, sd = P.userData.seed; for (let i = 0; i < a.count; i++) { const o = f(sd[i * 4], sd[i * 4 + 1], sd[i * 4 + 2], sd[i * 4 + 3]); a.setXYZ(i, b.az.x + ex.x * o[0] + ez.x * o[2] + ax.x * o[1], b.az.y + ex.y * o[0] + ez.y * o[2] + ax.y * o[1], b.az.z + ex.z * o[0] + ez.z * o[2] + ax.z * o[1]); } a.needsUpdate = true; };
-  const site = Math.floor(performance.now() / 2600) * 2.4, sx = Math.cos(site) * Rs * .45, sz = Math.sin(site) * Rs * .45;
+  const site = Math.floor(sparks.elapsed / 2.6) * 2.4, sx = Math.cos(site) * Rs * .45, sz = Math.sin(site) * Rs * .45;
   set(sparks.glu, (u, v, w, k) => { const tt = clamp(t * 1.6 - k * .25, 0, 1), r = Math.sqrt(tt) * Rs * 1.3 * (.2 + u), a = v * TAU; return [sx * (1 - tt * .5) + r * Math.cos(a), -.005 - .06 * (w * Math.min(1, tt * 6)), sz * (1 - tt * .5) + r * Math.sin(a)]; });
   sparks.glu.material.opacity = t < .75 ? 1 : (1 - t) * 4;
   if (sp && b.kind === 'glu') { set(sparks.ca, (u, v, w, k) => { const tt = clamp(t * 1.5 - .15 - k * .3, 0, 1), r = Rs * .8 * Math.sqrt(u) * (1 + tt), a = v * TAU; return [r * Math.cos(a), -.08 - tt * sp.headR * 1.3 * (.3 + w), r * Math.sin(a)]; }); sparks.ca.material.opacity = t < .2 ? 0 : t < .8 ? 1 : (1 - t) * 5; } else sparks.ca.visible = false;
@@ -187,7 +189,7 @@ const st = { fly: .5, ride: .56 };
 const flySpeed = () => .05 * Math.pow(600, st.fly), rideSpeed = () => .01 * Math.pow(1000, st.ride);
 function syncSpeed() {
   const x = mode === 'ride' ? st.ride : st.fly; $('speed').value = x;
-  $('speedv').textContent = mode === 'ride' ? `${(rideSpeed() / 3).toFixed(2)} µm/s (×${(rideSpeed() / 3).toFixed(2)} real)` : `${(flySpeed() / 3).toFixed(2)} µm/s`;
+  $('speedv').textContent = mode === 'ride' ? `${(rideSpeed() / 3).toFixed(2)} µm/s (model speed)` : `${(flySpeed() / 3).toFixed(2)} µm/s`;
 }
 $('speed').oninput = (e) => { st[mode === 'ride' ? 'ride' : 'fly'] = +e.target.value; syncSpeed(); };
 function setLook(q) { const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); yaw = e.y; pitch = e.x; }
@@ -197,7 +199,7 @@ function flyTo(pos, look, dur = 2.2, then) {
   const d = camera.position.distanceTo(pos); dur = clamp(dur * (.5 + d / 40), .8, 4.5);
   tween = { p0: camera.position.clone(), q0: camera.quaternion.clone(), p1: pos.clone(), q1, t: 0, dur, then };
 }
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape') { if (mode === 'ride') endRide(); endTour(); } });
+addEventListener('keydown', (e) => { if (stopped || document.body.classList.contains('portable-mode') || /^(INPUT|BUTTON|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; keys.add(e.code); if (e.code === 'Space') e.preventDefault(); if (e.code === 'Escape') { if (mode === 'ride') endRide(); endTour(); } });
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 canvas.addEventListener('pointerdown', (e) => { dragging = true; moved = 0; canvas.setPointerCapture(e.pointerId); canvas.classList.add('drag'); });
@@ -207,6 +209,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (mode === 'ride') { ride.yaw -= e.movementX * .005; ride.pitch = clamp(ride.pitch + e.movementY * .005, -1.2, 1.4); }
   else { yaw -= e.movementX * .0032; pitch = clamp(pitch - e.movementY * .0032, -1.55, 1.55); tween = null; }
 });
+canvas.addEventListener('pointercancel',()=>{dragging=false;canvas.classList.remove('drag');});
 canvas.addEventListener('pointerup', (e) => { dragging = false; canvas.classList.remove('drag'); if (moved < 5) clickAt(e.clientX, e.clientY); });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
@@ -273,8 +276,7 @@ function rideStep(dt) {
   // hand-over-hand stepping: 8 nm per step, each foot swings 16 nm
   const u = Math.abs(ride.s - ride.s0) / (8 * NM), k = Math.floor(u), f = u - k, sw = smooth(f), feet = g.userData.feet;
   const stance = feet[k % 2], swing = feet[(k + 1) % 2];
-  stance.position.set(stance.userData.x, 0, (-8 * f + 4) * NM); swing.position.set(swing.userData.x + Math.sin(Math.PI * f) * 2.5 * NM * (k % 2 ? 1 : -1), Math.sin(Math.PI * f) * 3 * NM, (-8 + 16 * sw - 8 * f + 4) * NM);
-  if (ride.kind === 'kinesin') { stance.rotation.set(0, 0, 0); swing.rotation.set(0, Math.sin(Math.PI * f) * 1.2 * (k % 2 ? 1 : -1), 0); }
+  if (ride.kind === 'kinesin') { stance.position.set(stance.userData.x, 0, (-8 * f + 4) * NM); swing.position.set(swing.userData.x + Math.sin(Math.PI * f) * 2.5 * NM * (k % 2 ? 1 : -1), Math.sin(Math.PI * f) * 3 * NM, (-8 + 16 * sw - 8 * f + 4) * NM); stance.rotation.set(0, 0, 0); swing.rotation.set(0, Math.sin(Math.PI * f) * 1.2 * (k % 2 ? 1 : -1), 0); } else { for(const foot of feet) foot.position.set(foot.userData.x,0,0); }
   _o.copy(_z).multiplyScalar(-1).applyAxisAngle(_n, ride.yaw).applyAxisAngle(_v.crossVectors(_n, _o).normalize(), -ride.pitch);
   const tgt = _f.copy(g.position).addScaledVector(_n, .11);
   camera.position.copy(tgt).addScaledVector(_o, ride.dist); camera.up.copy(_n); camera.lookAt(tgt); camera.up.set(0, 1, 0);
@@ -327,7 +329,7 @@ function pick(x, y) {
   lastHit = h; return h.object.userData.id;
 }
 let lastHit = null;
-function clickAt(x, y) { const id = pick(x, y); if (!id) return; showInfo(id, false); if (id === 'mrna' && lastHit.object.userData.chains) { const ch = chainOf(lastHit.instanceId); if (ch && ch.gene) $('cardDesc').textContent += ` This chain is drawn as a ${ch.gene} transcript.`; } }
+function clickAt(x, y) { const id = pick(x, y); if (!id) return; showInfo(id, false); if (id === 'mrna' && lastHit.object.userData.chains) { const ch = chainOf(lastHit.instanceId); if (ch && ch.gene) $('cardDesc').textContent += ` This synthetic chain was assigned the label ${ch.gene}; its location is not measured.`; } }
 const labelEls = [];
 function buildLabels() { for (const l of W.labels) { const el = document.createElement('div'); el.className = 'lab'; el.textContent = l.text; el.onclick = () => showInfo(l.id, true); $('labels').append(el); labelEls.push(el); } }
 function updateLabels() {
@@ -358,7 +360,9 @@ $('bHelp').onclick = () => { $('help').hidden = false; }; $('helpClose').onclick
 $('tCrowd').onchange = (e) => { crowdOn = e.target.checked; };
 $('cell').innerHTML = Object.entries(CELLS).map(([k, c]) => `<option value="${k}">${c.n}</option>`).join(''); $('cell').value = W.CELL; $('cell').title = W.CT.note || $('cell').title; $('cell').onchange = (e) => { localStorage.setItem('neCell', e.target.value); url.set('cell', e.target.value); url.delete('site'); url.delete('tour'); location.search = url.toString(); };
 $('qual').onchange = (e) => { localStorage.setItem('neQ', e.target.value); url.set('q', e.target.value); location.search = url.toString(); };
-$('bAP').onclick = () => fire();
+$('bAP').onclick = () => { if(paused){paused=false; syncPause();} fire(); };
+function syncPause(){$('bPause').textContent=paused?'Resume motion':'Pause motion';$('bPause').setAttribute('aria-pressed',String(paused));}
+$('bPause').onclick=()=>{paused=!paused;syncPause();};syncPause();
 $('bScope').onclick = () => { const r = $('spike'); r.hidden = !r.hidden; localStorage.setItem('neScope', r.hidden ? '0' : '1'); $('bScope').classList.toggle('on', !r.hidden); };
 $('spike').hidden = url.get('scope') !== '1' && localStorage.getItem('neScope') !== '1'; $('bScope').classList.toggle('on', !$('spike').hidden);
 $('tAuto').onchange = (e) => setAuto(e.target.checked);
@@ -366,38 +370,43 @@ $('tAuto').onchange = (e) => setAuto(e.target.checked);
 const FOGC = { ecs: 0x060a1a, oligo: 0x060a1a, soma: 0x0a2030, nucleus: 0x171233, nucleolus: 0x201038, mito: 0x2a170d, spine: 0x0b2030, bouton: 0x1c1a10, cleft: 0x0d1a14 }, _fogC = new THREE.Color();
 // ---------------------------------------------------------------- main loop
 let last = performance.now(), fpsA = 60, frame = 0, loc = { key: 'ecs', name: '', crowd: 0 }, fogD = .006;
+let motionT=0;
 function tick(now) {
-  requestAnimationFrame(tick);
-  const dt = Math.min(.05, (now - last) / 1000), t = now / 1000; last = now; frame++;
+  if(stopped||document.body.classList.contains('portable-mode'))return;
+  try {
+  const wallDt=Math.max(0,(now-last)/1000),dt=Math.min(.05,wallDt); last=now; frame++; if(!paused)motionT+=dt;const t=motionT;
   if (tween) { tween.t += dt / tween.dur; const k = smooth(tween.t); camera.position.lerpVectors(tween.p0, tween.p1, k); camera.quaternion.slerpQuaternions(tween.q0, tween.q1, k); if (tween.t >= 1) { setLook(camera.quaternion); const th = tween.then; tween = null; th && th(); } }
-  else if (mode === 'ride') rideStep(dt); else flyStep(dt);
+  else if (mode === 'ride') rideStep(paused?0:dt); else flyStep(dt);
   camera.updateMatrixWorld();
   if (frame % 3 === 0 || mode === 'ride') loc = locate(camera.position);
-  W.uOpen.value = mode === 'ride' ? 1 : 0; updateExtras(dt, t); updateTraffic(dt); rh = rheoFor(loc); updateCrowd(loc, dt, rh); if (frame % 120 === 5) setGenes(() => randomGene(loc.key === 'soma')); updateSparks(dt);
-  // action potential: travels the axon every few seconds
-  updateSpike(dt, !$('spike').hidden);
+  W.uOpen.value = mode === 'ride' ? 1 : 0; rh = rheoFor(loc);
+  if(!paused){updateExtras(dt,t);updateTraffic(dt);if(dt>0)updateCrowd(loc,dt,rh);if(frame%120===5)setGenes(()=>randomGene(loc.key==='soma'));updateSparks(dt);updateSpike(dt,!$('spike').hidden);}
   bot.userData.tail.rotation.z = t * 14;
   const fd = loc.key === 'ecs' || loc.key === 'oligo' ? .0055 : loc.key === 'soma' || loc.key === 'nucleus' || loc.key === 'nucleolus' ? .03 : .045; fogD += (fd - fogD) * Math.min(1, dt * 2); scene.fog.density = fogD;
   _fogC.set(FOGC[loc.key] ?? (loc.crowd ? 0x0a1d2c : 0x060a1a)); BG.lerp(_fogC, Math.min(1, dt * 2.5)); scene.fog.color.copy(BG);
   updateLOD(camera.position);
   grade.uniforms.uTime.value = t % 10;
-  if (fxOn) composer.render(dt); else renderer.render(scene, camera);
+  if (fxOn) { try { composer.render(dt); } catch(e) { console.warn('Optional effects disabled',e);fxOn=false;$('tFx').checked=false;renderer.setRenderTarget(null);renderer.render(scene,camera); } } else renderer.render(scene,camera);
   updateLabels();
   if (frame % 6 === 0) {
     if (rheoKey !== rh.name + dragOn && !$('rheo').hidden) { rheoKey = rh.name + dragOn; rheoPanel($('rheoBody'), rh, dragOn ? rh.bot : 1); }
     $('where').textContent = mode === 'ride' ? `Riding ${ride.kind === 'kinesin' ? 'kinesin-1 → plus end' : 'dynein → minus end'} · ${loc.name}` : loc.name;
-    $('sub').textContent = note && now < note[1] ? note[0] : mode === 'ride' ? `${(ride.steps || 0).toLocaleString()} steps · ${(ride.steps || 0).toLocaleString()} ATP burned · ${(Math.abs(ride.s - ride.s0) / 3).toFixed(2)} µm travelled — drag to orbit, scroll to zoom, Esc to hop off` : focus ? `Specimen in front of you: ${INFO[focus.id].n}` : '';
-    fpsA += (1 / Math.max(dt, .001) - fpsA) * .2; $('fps').textContent = `${fpsA.toFixed(0)} fps · ${W.stats.molecules.toLocaleString()} molecules · ${W.stats.kinds} kinds`;
+    $('sub').textContent = note && now < note[1] ? note[0] : mode === 'ride' ? `${ride.kind==='kinesin'?(ride.steps || 0).toLocaleString()+' idealized steps · ':'Illustrative return transport · '} ${(Math.abs(ride.s - ride.s0) / 3).toFixed(2)} µm travelled — drag to orbit, scroll to zoom, Esc to hop off` : focus ? `Illustrative object: ${INFO[focus.id].n}` : '';
+    fpsA += (1 / Math.max(wallDt, .001) - fpsA) * .2; $('fps').textContent = `${fpsA.toFixed(0)} fps · ${W.stats.molecules.toLocaleString()} scene instances · ${W.stats.kinds} kinds`;
     if (hoverAt && !dragging) { const id = pick(hoverAt[0], hoverAt[1]), tip = $('tip'); tip.hidden = !id; if (id) { tip.textContent = INFO[id].n; tip.style.left = hoverAt[0] + 14 + 'px'; tip.style.top = hoverAt[1] + 14 + 'px'; } hoverAt = null; }
   }
+  requestAnimationFrame(tick);
+  } catch(e) { stopped=true; console.error('3D update failed',e); window.NEPortable?.('3D update failed ('+e.message+'). Switched to the portable numerical model.'); }
 }
 async function start() {
-  await loadStructures();
+  try { await Promise.race([loadStructures(),new Promise((_,reject)=>setTimeout(()=>reject(Error('protein structure loading timed out')),15000))]); }
+  catch (e) { console.warn('Protein geometry unavailable',e); throw new Error('Protein geometry unavailable; no partial 3D scene is shown'); }
   initProteome((id, fly) => { $('prot').hidden = true; showInfo(id, fly); }).then(() => { if (url.get('prot')) $('prot').hidden = false; }).catch((e) => console.log('proteome failed', e.message));
-  const atlasReady = (tex) => initAtlas(scene, tex, flyTo).then(() => { if (url.get('atlas')) { $('atlas').hidden = false; if (url.get('atlas') === 'mm') document.querySelector('#atTabs [data-t=mm]').click(); } if (url.get('ghost')) showGhost(); if (url.get('gene')) selectGene(url.get('gene')); }).catch((e) => console.log('atlas failed ' + e.message));
+  const atlasReady = (tex) => initAtlas(scene, tex, flyTo).then(() => { if (url.get('atlas')) { $('atlas').hidden = false; if (url.get('atlas') === 'mm') document.querySelector('#atTabs [data-t=mm]').click(); } if (url.get('ghost')) showGhost(); if (url.get('gene')) selectGene(url.get('gene')); }).catch((e) => {console.log('atlas failed ' + e.message);$('bAtlas').title='Measured data layers failed to load';return false;});
   const t0 = performance.now();
   build(); buildCrowd(); buildSparks(); buildSpike(scene, W.Q || 1); buildBot(); buildRider(); buildList(); buildLabels();
-  await atlasReady(dotTex());
+  $('bAtlas').disabled=true; $('bAtlas').title='Loading measured data layers…';
+  atlasReady(dotTex()).then(ok=>{if(ok!==false){$('bAtlas').disabled=false;$('bAtlas').title='Open spatial transcriptome and morphology source layers';}});
   W.tour.sort((a, b) => (ORDER.indexOf(a.name) + 99) % 99 - (ORDER.indexOf(b.name) + 99) % 99);
   console.log('built', JSON.stringify(W.stats), JSON.stringify(renderer.info.memory), 'spines', W.spines.length, 'boutons', W.boutons.length, 'mitos', W.mitos.length, 'tour', W.tour.length, 'missing', Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k) && !['mito_inner', 'metabolites'].includes(k)).join(','));
   camera.position.set(20, 12, 38); camera.lookAt(4, 3, 0); setLook(camera.quaternion); syncSpeed();
@@ -407,8 +416,8 @@ async function start() {
   if (url.get('prot') || url.get('atlas')) $('help').hidden = true;
   if (url.get('site')) { $('help').hidden = true; const s = W.sites[url.get('site')]; if (isCrowd(url.get('site'))) { goTo(url.get('site')); tween.t = 1; } else if (s) { camera.position.copy(s.pos); camera.lookAt(s.look); setLook(camera.quaternion); } }
   else if (url.get('ghost')) { $('help').hidden = true; camera.position.set(230, 90, 280); camera.lookAt(0, 50, 0); setLook(camera.quaternion); }
-  else if (url.get('tour')) { $('help').hidden = true; const s = W.tour[+url.get('tour')] || W.tour.find(t => t.name.includes(url.get('tour'))); camera.position.copy(s.pos); camera.lookAt(s.look); setLook(camera.quaternion); }
-  else if (url.get('ride')) { $('help').hidden = true; startRide(url.get('ride')); if (url.get('s')) ride.s = +url.get('s'); }
+  else if (url.get('tour')) { $('help').hidden = true; const s = W.tour[+url.get('tour')] || W.tour.find(t => t.name.includes(url.get('tour'))); if(s){camera.position.copy(s.pos); camera.lookAt(s.look); setLook(camera.quaternion);} }
+  else if (['kinesin','dynein'].includes(url.get('ride'))) { $('help').hidden = true; startRide(url.get('ride')); if (url.get('s')) ride.s = +url.get('s'); }
   else if (!url.get('view') && !url.get('prot') && !url.get('atlas') && !localStorage.getItem('neSeen')) { $('help').hidden = false; localStorage.setItem('neSeen', '1'); }
   W.sites.mito_inner ||= W.sites.cristae; W.sites.metabolites ||= { pos: V3(6.2, -5.2, 5.6), look: W.nuc.c.clone() };
   window.NE = { W, camera, goTo, showInfo, startRide, ride, INFO, renderer, missing: () => Object.keys(INFO).filter(k => !W.sites[k] && !isCrowd(k)) };
@@ -416,5 +425,4 @@ async function start() {
   camera.updateMatrixWorld(); updateLOD(camera.position, 1e9); loc = locate(camera.position); BG.set(FOGC[loc.key] ?? (loc.crowd ? 0x0a1d2c : 0x060a1a)); frame = 5;
   requestAnimationFrame(tick);
 }
-window.addEventListener('error', (e) => { $('loadmsg').textContent = 'Error: ' + e.message; });
-setTimeout(() => { start().catch((e) => { console.log('STACK ' + e.stack.replace(/\n/g, ' | ')); $('loadmsg').textContent = 'Error: ' + e.message + ' ' + (e.stack || '').split('\n')[1]; }); }, 60);
+setTimeout(() => { start().catch(e=>{stopped=true;console.error('3D startup failed',e);window.NEPortable?.('3D startup failed ('+e.message+'). Switched to the portable numerical model.');}); }, 60);

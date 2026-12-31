@@ -24,7 +24,7 @@ export function tumble(q, th) { _dq.set(gauss() * th * .5, gauss() * th * .5, ga
    ribosomes are heavy beads on the chain (a polysome). The chain's centre of mass then diffuses ~1/N as fast
    as one bead, as it should. In the nucleus the chains are bare transcripts without ribosomes. */
 const NB = 44, BOND = 7 * NM, RB = 2.6, RRIB = 13;
-let chains = [], beads, ribos, tips, nRib = 0;
+let chains = [], beads, ribos, tips, nRib = 0, visibleChains=[];
 const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _c = new THREE.Color();
 export function buildMRNA(scene, nChains, BOX, riboGeo, riboMat, pickList) {
   const ico = new THREE.IcosahedronGeometry(1, 1);
@@ -39,13 +39,13 @@ export function buildMRNA(scene, nChains, BOX, riboGeo, riboMat, pickList) {
   }
   beads.userData.chains = chains; beads.userData.NB = NB;
 }
-export const chainOf = (instanceId) => chains[Math.floor(instanceId / NB)];
+export const chainOf = (instanceId) => visibleChains[instanceId];
 export function setGenes(fn) { for (const c of chains) if (!c.gene) { c.gene = fn(); if (c.gene) { let h = 0; for (const ch of c.gene) h = (h * 31 + ch.charCodeAt(0)) % 360; c.hue = h / 360; } } }
 
 export function updateMRNA(dt, R, lvl, cam, BOX, keep) {
   const on = lvl > 0; beads.visible = on; ribos.visible = on && lvl === 1; if (!on) return;
-  const sb = steps(RB, R, dt), sr = steps(RRIB, R, dt), wB = 1, wR = (sr.x * sr.x) / (sb.x * sb.x); // mobilities
-  let nb = 0; nRib = 0;
+  const sb = steps(RB, R, dt), sr = steps(RRIB, R, dt), wB = 1, wR = sb.x>0?(sr.x * sr.x) / (sb.x * sb.x):1; // mobilities
+  let nb = 0; nRib = 0;visibleChains=[];
   const wrap = (v, c) => { let d = (v - c + BOX / 2) % BOX; if (d < 0) d += BOX; return c + d - BOX / 2; };
   for (const ch of chains) {
     const x = ch.x, ir = ch.isRib, poly = lvl === 1;
@@ -70,7 +70,7 @@ export function updateMRNA(dt, R, lvl, cam, BOX, keep) {
       // 5' cap end pale, coding region gene-coloured, poly(A) tail (with PABP) warm
       const f = i / (NB - 1); if (f > .86) _c.setHSL(.09, .55, .62); else if (f < .04) _c.setHSL(0, 0, .92); else _c.setHSL(ch.hue, lvl === 2 ? .25 : .45, .6);
       const r = (f > .86 ? 4.2 : 3.2) * NM * sc; // drawn a little fatter than a real 2 nm strand so it reads
-      _m.makeScale(r, r, r).setPosition(x[i * 3] + ox, x[i * 3 + 1] + oy, x[i * 3 + 2] + oz); beads.setMatrixAt(nb, _m); beads.setColorAt(nb++, _c);
+      _m.makeScale(r, r, r).setPosition(x[i * 3] + ox, x[i * 3 + 1] + oy, x[i * 3 + 2] + oz); beads.setMatrixAt(nb, _m);visibleChains[nb]=ch;beads.setColorAt(nb++, _c);
     }
     if (poly) for (const r of ch.rib) { tumble(r.q, sr.th); _m.compose(_p.set(x[r.i * 3] + ox, x[r.i * 3 + 1] + oy, x[r.i * 3 + 2] + oz), r.q, _s.set(sc, sc, sc)); ribos.setMatrixAt(nRib++, _m); }
   }

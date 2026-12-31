@@ -35,11 +35,11 @@ export function rheoCard(rNm, cat, R) {
   if (!rNm || rNm > 60) return '';
   if (/Channels|Postsynaptic|Presynaptic/.test(cat) && rNm < 12) return `<div class="tx"><b>Mobility</b> — membrane proteins skate in a bilayer ~100× more viscous than water: ~0.1–0.5 µm²/s when free, &lt;0.01 µm²/s once trapped in a synaptic scaffold.<br><small>Estimate; Choquet & Triller 2013</small></div>`;
   const x = diffusion(rNm, R);
-  return `<div class="tx"><b>Diffusion in ${R.name.toLowerCase()}</b>: ~${fmt(x.d)} µm²/s (water: ${fmt(x.dw)}), i.e. ${fmt(x.rel)}× slowed — it wanders 1 µm in ~${tfmt(x.t1)}.<br><small>Stokes–Einstein estimate for a ${rNm.toFixed(1)} nm particle with size-dependent crowding</small></div>`;
+  return `<div class="tx"><b>Diffusion in ${R.name.toLowerCase()}</b>: ~${fmt(x.d)} µm²/s (water: ${fmt(x.dw)}), i.e. ${fmt(x.rel)}× slowed — it wanders 1 µm in ~${tfmt(x.t1)}.<br><small>Heuristic Stokes–Einstein estimate for a ${rNm.toFixed(1)} nm particle with size-dependent crowding</small></div>`;
 }
 export function rheoPanel(el, R, speedK) {
-  el.innerHTML = `<div class="cat">Rheology · ${R.name}</div>
-    <div class="rg"><span>Viscosity (small solutes)</span><b>${R.eta >= 10 ? '≫' : '~'}${R.eta.toFixed(1)}× water</b><span>GFP diffusion</span><b>${R.gfp ? '~' + R.gfp + ' µm²/s' : '—'} <small>(87 in water)</small></b>
+  el.innerHTML = `<div class="cat">Illustrative rheology · ${R.name}</div>
+    <div class="rg"><span>Assumed viscosity ratio</span><b>${R.eta >= 10 ? '≫' : '~'}${R.eta.toFixed(1)}× water</b><span>Literature-scale GFP reference</span><b>${R.gfp ? '~' + R.gfp + ' µm²/s' : '—'} <small>(87 in water)</small></b>
     <span>Stiffness</span><b>${R.stiff}</b><span>Mesh</span><b>${R.mesh}</b><span>Crowding</span><b>${R.crowd}</b><span>Microbot drag</span><b>speed ×${speedK.toFixed(2)}</b></div>
-    <div class="src">${R.note} <i>${R.src}. Approximate literature values.</i></div>`;
+    <div class="src">${R.note} <i>${R.src}. Approximate literature context; not a measured parameter fit.</i></div>`;
 }

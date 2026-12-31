@@ -2,18 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Neuron Explorer — inside a living nerve cell</title>
-<meta name="description" content="Fly inside a neuron in 3D, past organelles, proteins and synapses, with Brownian motion and action potentials.">
+<title>Neuron Explorer — illustrative neuron and cable model</title>
+<meta name="description" content="Illustrative neuron anatomy and numerical cable experiments, with a portable 2D mode and optional GPU-accelerated 3D scene.">
 <link rel="canonical" href="https://inquilinekea.github.io/neuron-explorer/">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Neuron Explorer: inside a living nerve cell">
-<meta property="og:description" content="Fly inside a neuron in 3D, past organelles, proteins and synapses, with Brownian motion and action potentials.">
+<meta property="og:title" content="Neuron Explorer: illustrative prototype">
+<meta property="og:description" content="Illustrative neuron anatomy and numerical cable experiments, with a portable 2D mode and optional GPU-accelerated 3D scene.">
 <meta property="og:url" content="https://inquilinekea.github.io/neuron-explorer/">
 <meta property="og:image" content="https://thealexkchen.github.io/img/share/neuron-explorer.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=neuron-repair-20261231">
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/",
     "three/examples/jsm/": "./vendor/addons/",
     "postprocessing": "./vendor/pp-stub.js",
@@ -23,16 +23,16 @@
 <canvas id="c"></canvas>
 <div id="labels"></div>
 <div id="reticle"></div>
-<div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Assembling a neuron, molecule by molecule…</p><div class="bar"><i></i></div><p><a href="https://thealexkchen.github.io/network-search.html" style="color:#9be9f4" target="_blank" rel="noopener">Search all sites ↗</a> · <a href="https://inquilinekea.github.io/dopamine-lab/" style="color:#9be9f4" target="_blank" rel="noopener">Dopamine Rust ↗</a> · <a href="biophysics.html" style="color:#9be9f4">Open 2D cable lab (no WebGL) ↗</a></p></div></div>
-<script>if(!(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})()){document.getElementById("loadmsg").id="no3d";document.getElementById("no3d").textContent="This page draws in 3D and needs WebGL, which this browser has switched off. Try another browser, or turn on graphics acceleration in its settings.";document.querySelector("#loading .bar").hidden=true;document.getElementById("no3d").insertAdjacentHTML("afterend",'<p id="loadmsg" hidden></p>')}</script>
+<div id="loading"><div><h1>Neuron Explorer</h1><p id="loadmsg">Loading illustrative scene and molecular models…</p><div class="bar"><i></i></div><p><a href="https://thealexkchen.github.io/network-search.html" style="color:#9be9f4" target="_blank" rel="noopener">Search all sites ↗</a> · <a href="https://inquilinekea.github.io/dopamine-lab/" style="color:#9be9f4" target="_blank" rel="noopener">Dopamine Rust ↗</a> · <a href="biophysics.html" style="color:#9be9f4">Open 2D cable lab (no WebGL) ↗</a> · <a href="?mode=2d" style="color:#9be9f4">Use portable animation ↗</a></p></div></div>
+
 
 <header id="hud">
-  <div class="title">NEURON EXPLORER</div>
+  <div class="title">NEURON EXPLORER · ILLUSTRATIVE PROTOTYPE</div>
   <div id="where">—</div>
   <div id="sub"></div>
 </header>
 
-<aside id="left">
+<aside id="left"><div class="prototype-notice"><b>Not a reconstructed neuron.</b> Procedural placements and compressed cell dimensions. Molecular shapes, sampled abundance and the numerical cable are separate layers. <a href="?mode=2d">2D animation ↗</a></div>
   <nav aria-label="Research tools" style="font-size:12px;line-height:1.4;margin:0 0 6px;flex-shrink:0"><a href="https://thealexkchen.github.io/network-search.html" target="_blank" rel="noopener" style="color:#9be9f4;text-underline-offset:3px">Search all sites ↗</a><details style="margin-top:4px"><summary style="cursor:pointer;color:#8fc0ff;font-weight:600">Dopamine modeling routes</summary><div style="max-height:32vh;overflow:auto;padding:6px 2px 2px;color:#bbd1ec"><p style="margin:0 0 6px">This scene stages subcellular structures and illustrative dynamics; the following are distinct simulation models, not synchronized views of the same neuron.</p><div style="display:grid;gap:4px"><a href="https://inquilinekea.github.io/dopamine-neuron-sim/" target="_blank" rel="noopener" style="color:#a7e1f4">Traced Neurons · specimen shapes and signaling ↗</a><a href="https://inquilinekea.github.io/snc-msn-dopamine-simulator/" target="_blank" rel="noopener" style="color:#a7e1f4">Spike to Spine · generated circuit ↗</a><a href="https://inquilinekea.github.io/dopamine-lab/" target="_blank" rel="noopener" style="color:#a7e1f4">Dopamine Rust · oxidation dynamics ↗</a><a href="https://inquilinekea.github.io/dopamine-lab/trajectory-atlas.html" target="_blank" rel="noopener" style="color:#a7e1f4">Matched trajectories · archived 6 h solver data ↗</a><a href="https://thealexkchen.github.io/dopamine-workbenches.html" target="_blank" rel="noopener" style="color:#a7e1f4">Dopamine workbench map ↗</a></div></div></details></nav>
   <input id="search" placeholder="Search 180+ structures: kinesin, PSD-95, Golgi…" autocomplete="off">
   <div id="list"></div>
@@ -41,12 +41,12 @@
 <aside id="atlas" hidden></aside>
 <aside id="prot" hidden></aside>
 <div id="mol" hidden><div id="molBar"><b id="molTitle"></b><span id="molMsg"></span><span class="src">Mol* viewer · drag to rotate, scroll to zoom, click a residue to identify it</span><button id="molClose" title="Close">×</button></div><div id="molView"></div></div>
-<aside id="rheo"><div id="rheoBody"></div><div class="src">Molecules move by overdamped Brownian dynamics (Reynolds number ~10⁻⁸: no inertia, nothing coasts). Step size follows Stokes–Einstein for each molecule's radius and this compartment's viscosity; tumbling scales as 1/r³. Shown about 2.5 million × slower than real.</div><label class="tg"><input id="tDrag" type="checkbox" checked> Microbot feels the local viscosity</label></aside>
+<aside id="rheo"><div id="rheoBody"></div><div class="src">Camera-local illustrative Brownian motion (periodic, not physical confinement). Step size uses Stokes–Einstein with assumed radius and a heuristic crowding correction; no measured trajectories or concentration inferred. Playback is slowed about 2.5 million × in this approximation.</div><label class="tg"><input id="tDrag" type="checkbox" checked> Microbot feels the local viscosity</label></aside>
 <aside id="spike">
   <div class="sT">Membrane biophysics · Hodgkin–Huxley cable model, running live</div>
   <canvas id="scope" width="372" height="292"></canvas>
   <div id="scopeTxt"></div>
-  <div class="sN">C·dV/dt = −g<sub>Na</sub>m³h(V−E<sub>Na</sub>) − g<sub>K</sub>n⁴(V−E<sub>K</sub>) − g<sub>L</sub>(V−E<sub>L</sub>) + axial current. Slowed about 450×. The oscilloscope records every 0.05 simulated ms regardless of display frame rate; exported rows are model samples. Charge is carried by <b>ions</b> (<span style="color:#fbbf24">Na⁺ in</span>, <span style="color:#a78bfa">K⁺ out</span>, <span style="color:#99fff2">axial current</span>), not electrons. Squid-axon kinetics on a lumped cable: timing and shapes are simulated, distances are not to scale.</div>
+  <div class="sN">C·dV/dt = −g<sub>Na</sub>m³h(V−E<sub>Na</sub>) − g<sub>K</sub>n⁴(V−E<sub>K</sub>) − g<sub>L</sub>(V−E<sub>L</sub>) + axial current. Nominal playback slowdown 450× (slower on low-frame-rate devices). The oscilloscope records every 0.05 simulated ms regardless of display frame rate; exported rows are model samples. Charge is carried by <b>ions</b> (<span style="color:#fbbf24">Na⁺ in</span>, <span style="color:#a78bfa">K⁺ out</span>, <span style="color:#99fff2">axial current</span>), not electrons. Squid-axon kinetics on one lumped cable: mapped across the illustrative arbor, not independent branch solutions or species-specific physiology. No link to the separate illustrative glutamate animation.</div>
   <label class="tg"><input id="tAuto" type="checkbox" checked> Fire automatically</label>
 </aside>
 <aside id="card" hidden>
@@ -80,10 +80,10 @@
   <label><input id="tLabels" type="checkbox" checked> Labels</label>
   <label><input id="tCrowd" type="checkbox" checked> Crowd</label>
   <label title="See-through glass membranes instead of solid ones (reloads)"><input id="tXray" type="checkbox"> X-ray</label>
-  <label title="Ambient occlusion, bloom, anti-aliasing"><input id="tFx" type="checkbox" checked> Effects</label>
+  <label title="Ambient occlusion, bloom, anti-aliasing"><input id="tFx" type="checkbox"> Effects</label>
   <label>Cell <select id="cell" title="Which neuron the model is built as (reloads)"><option value="pyr">Cortical pyramidal</option><option value="da">Dopamine (substantia nigra)</option></select></label>
   <label>Detail <select id="qual"><option value="0.4">Low</option><option value="0.7">Medium</option><option value="1">High</option></select></label>
-  <button id="bHelp">?</button>
+  <button id="bPause" title="Pause simulated motion, not navigation">Pause motion</button><button id="bHelp">?</button>
   <span id="fps"></span>
 </footer>
 
@@ -91,14 +91,42 @@
   <div>
     <h2>How to explore</h2>
     <p><b>Drag</b> to look · <b>W A S D</b> to fly · <b>Space / C</b> up / down · <b>Shift</b> boost · <b>Scroll</b> to change speed · <b>Click</b> anything to identify it.</p>
-    <p><b>Ride kinesin</b> puts you on a kinesin-1 motor walking hand-over-hand along an axonal microtubule from the cell body to a presynaptic terminal. <b>Ride dynein</b> takes the same track home. Slow the speed right down to watch each 8 nm step.</p>
+    <p><b>Ride kinesin</b> puts you on a kinesin-1 motor walking hand-over-hand along an axonal microtubule from the cell body to a presynaptic terminal. <b>Ride dynein</b> takes the same track home, shown as a simplified return trip; real dynein has variable stepping. Kinesin is an idealized 8 nm step per displayed cycle, not a force-dependent ATP simulation.</p>
     <p>The <b>list on the left</b> is an encyclopedia: click any organelle or protein to fly to it. Category checkboxes hide or show whole classes of structure.</p>
-    <p class="dim">Scale: molecules, vesicles, spines and membranes share one scale (a microtubule is 25 nm, a synaptic vesicle 40 nm, a spine head ~0.7 µm). The cell body, dendrites and axon are shortened so the whole neuron fits in one flight; molecule counts are thinned far below real densities and positions are procedurally generated, not from a single dataset.</p>
-    <button id="helpClose">Start exploring</button>
+    <p class="dim">Scale: molecules, vesicles, spines and membranes share one scale (a microtubule is 25 nm, a synaptic vesicle 40 nm, a spine head ~0.7 µm). The cell body, dendrites and axon are shortened so the whole neuron fits in one flight; positions are procedurally generated; rendered particle counts are camera-dependent, not measured molecule counts or concentrations. Species-specific excitability is not modeled. The glutamate animation is an independent explanatory loop at an excitatory synapse, not an output of the cable solver.</p>
+    <p>For actual data, visit <a href="https://thealexkchen.github.io/dendritic-spine-nanoscopy.html">spine nanoscopy</a> or <a href="https://inquilinekea.github.io/dopamine-neuron-sim/">traced neurons</a>. See <a href="https://doi.org/10.1113/jphysiol.1952.sp004764">Hodgkin &amp; Huxley (1952)</a> and <a href="https://pubmed.ncbi.nlm.nih.gov/16873064/">experimental dynein stepping</a>.</p><button id="helpClose">Start exploring</button>
   </div>
 </div>
 <div id="tip" hidden></div>
-<script type="module" src="src/main.js?v=fixed-samples-20261230"></script>
+<main id="portable" hidden>
+<nav class="pnav"><a href="https://thealexkchen.github.io/atlas-index.html">Atlas directory ↗</a><a href="biophysics.html">Numerical cable lab &amp; CSV ↗</a><a href="?mode=3d">Try GPU 3D scene ↗</a><a href="https://thealexkchen.github.io/dendritic-spine-nanoscopy.html">Measured spine nanoscopy ↗</a></nav>
+<div class="pbadge">ILLUSTRATIVE PROTOTYPE · RESEARCH DATA SEPARATE</div><h1>Watch electrical signals travel through a neuron</h1>
+<p class="pintro">The anatomical silhouette is schematic. The colors and plots come from a solved 141-compartment equivalent dendrite–soma–axon cable, not a moving graphic or a human neuron recording.</p>
+<p id="portableReason" role="status" class="pstatus">Loading portable viewer…</p>
+<section class="ppanel"><div class="pcontrols"><label>Axon geometry<select id="pGeometry"><option value="myelin">Illustrative myelinated axon</option><option value="bare">Illustrative unmyelinated axon</option></select></label><label>Stimulus<select id="pStim"><option value="pulse">Somatic current, 1 ms</option><option value="synapse">Dendritic conductance</option></select></label><label>Magnitude (<span id="pUnit">µA/cm²</span>)<input id="pStrength" type="number" value="160" min="0" max="240" step="10"></label><button id="pRun">Run &amp; replay</button></div>
+<div class="ptransport"><button id="pPlay" disabled>Play</button><button id="pPrev" disabled aria-label="Previous time sample">−1 frame</button><button id="pNext" disabled aria-label="Next time sample">+1 frame</button><label>Playback speed<select id="pSpeed"><option value="0.5">0.5 simulated ms/s</option><option value="2" selected>2 simulated ms/s</option><option value="8">8 simulated ms/s</option></select></label><label class="pscrubber">Scrub time <input type="range" id="pScrub" min="0" max="320" step="1" value="0" disabled></label></div><p id="pStatus" aria-live="polite">Ready</p>
+<div class="pmetrics"><div>Model time<output id="pTime">—</output></div><div>Dendritic branch<output>not solved separately</output></div><div>Soma<output id="pSoma">—</output></div><div>Initial segment<output id="pAIS">—</output></div><div>Axon end<output id="pEnd">—</output></div></div>
+<canvas id="portablePlot" width="1100" height="610" role="img" aria-label="Animated equivalent cable, space-time voltage heatmap, and synchronized probe voltages"></canvas>
+<div class="plegend"><span style="color:#51d890">● Dendrite</span><span style="color:#72b6ff">● Soma</span><span style="color:#ffcc63">● Initial segment</span><span style="color:#f09bc5">● Axon end</span></div>
+</section><section class="ppanel" id="measured-morphology"><h2>Actual cell morphology: rotate measured reconstructions</h2><p>Switch from the cable silhouette to independently measured and traced cells. These are bundled, downsampled source SWC coordinates; they do not have the electrical activity, membrane proteins or spines from the schematic superimposed.</p>
+<div class="pcontrols"><label>Cell specimen<select id="pSpecimen" disabled><option>Loading reconstructions…</option></select></label><label>Azimuth <input id="pAz" type="range" min="-180" max="180" step="1" value="0"></label><label>Elevation <input id="pEl" type="range" min="-90" max="90" step="1" value="0"></label><label>Zoom <input id="pZoom" type="range" min="1" max="6" step=".05" value="1"></label><button id="pViewReset" type="button">Reset view</button><button id="pRotate" type="button">Rotate automatically</button></div>
+<canvas id="pMorph" width="1100" height="550" role="img" aria-label="Rotatable projection of a source-linked reconstructed human or animal neuron; drag or use angle sliders"></canvas>
+<div class="plegend"><span style="color:#f5c4a1">● soma</span><span style="color:#a4a3ac">● axon</span><span style="color:#4ce2f7">● dendrite</span><span style="color:#ef8bc9">● apical dendrite</span></div>
+<p id="pMorphMeta">Loading local source-data assets.</p><a id="pMorphSrc" href="https://neuromorpho.org/">Specimen source ↗</a><p class="dim">Orthographic rotation of 3D traced coordinates, projected to Canvas; coordinates rounded to whole µm and selected branch points retained by the repository's preprocessing. Width is schematic, not a calibrated reconstruction of neurite diameter. Traced portions only; incomplete axons are common.</p></section><section class="ppanel"><h2>What is solved, and what is not?</h2><p>Hodgkin–Huxley squid-axon kinetics, modified conductances and heuristic coupling in a compressed model geometry are integrated at 0.0005 ms; samples are stored at 0.05 ms. Dashed dendritic branches show conceptual anatomy, not separately solved electrical compartments. The myelin parameters are illustrative and not fitted to a particular cell. These traces are neither biological recordings nor calibrated conduction velocities. The 3D prototype cannot infer molecular abundance or localization from particle positions.</p><p>For the trace of currents and ion-channel gates, export from the <a href="biophysics.html">numerical cable lab</a>. The original mathematical reference is <a href="https://doi.org/10.1113/jphysiol.1952.sp004764">Hodgkin &amp; Huxley (1952)</a>. For microscopy and actual molecular distribution, follow the <a href="https://thealexkchen.github.io/dendritic-spine-nanoscopy.html">dendritic spine data explorer</a>. For traced cells, see the <a href="https://inquilinekea.github.io/dopamine-neuron-sim/">traced-neuron simulator</a>.</p></section></main>
+<script type="module">
+const params = new URLSearchParams(location.search);
+let switched=false;
+window.NEPortable = async (reason)=>{
+ if(switched) return;
+ switched=true;document.body.classList.add('portable-mode');document.getElementById('portable').hidden=false;
+ try {(await import('./src/portable.js?v=20261231')).bootPortable(reason);}
+ catch(err){document.getElementById('portableReason').textContent='Portable viewer could not start: '+err.message+'; open the numerical cable lab above.';}
+};
+const supports3d=()=>{try{const c=document.createElement('canvas'),gl=c.getContext('webgl2');if(!gl)return false;gl.getExtension('WEBGL_lose_context')?.loseContext();return true}catch{return false;}};
+if(params.get('mode')==='2d') window.NEPortable('Portable 2D mode selected; no WebGL required.');
+else if(!supports3d()) window.NEPortable('WebGL2 is unavailable here. Switched automatically to the GPU-independent animated model.');
+else import('./src/main.js?v=neuron-repair-20261231').catch(e=>window.NEPortable('3D initialization failed ('+e.message+'). The numerical model is still available below.'));
+</script>
     <script src="related.js" defer></script>
   </body>
 </html>

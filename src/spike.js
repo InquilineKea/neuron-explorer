@@ -37,9 +37,9 @@ export function buildSpike(scene, Q) {
   document.getElementById('scopeTxt').after(button);
   C.step(2);
   const pre = +new URLSearchParams(location.search).get('ap'); // ?ap=3.5 starts 3.5 ms into a spike (for screenshots)
-  if (pre > 0) { fire(); lastFire = performance.now() + 1e7; advance(pre); }
+  if (pre > 0) { fire(); lastFire = C.t + 1e7; advance(pre); }
 }
-export function fire() { if (!C) return; if (W.DA) C.pulse(160, 1); else C.synapse(60); lastFire = performance.now(); tA = null; vel = null; }
+export function fire() { if (!C) return; if (W.DA) C.pulse(160, 1); else C.synapse(60); lastFire = C.t; tA = null; vel = null; }
 export const setAuto = (v) => { auto = v; };
 
 function spawn(p, rng) {
@@ -68,8 +68,7 @@ function spawn(p, rng) {
 
 export function updateSpike(dt, visible) {
   if (!C) return;
-  const now = performance.now();
-  if (auto && now - lastFire > (W.DA ? 5200 : 6500)) fire();
+  if (auto && C.t - lastFire > (W.DA ? 11.44 : 14.3)) fire();
   // integrate, sampling the probes every HDT ms
   advance(dt * SLOW); const pr = probes();
   // voltage texture
